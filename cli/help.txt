@@ -16,8 +16,8 @@
 │ --help                        Show this message and exit.                    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ init        Generate a project. Example: flunky init demo --stack fastapi    │
-│             --type fullstack --yes.                                          │
+│ init        Generate a project on your Desktop. Example: flunky init demo    │
+│             --stack fastapi --yes.                                           │
 │ register    Create an account. Example: flunky register -u alice --email     │
 │             a@example.com --password-stdin.                                  │
 │ login       Sign in via browser. Scripts: flunky login --with-password -u    │

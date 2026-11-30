@@ -16,6 +16,13 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 15
     sentry_dsn: str | None = None
     mail_delivery_enabled: bool = True
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_from: str | None = None
+    smtp_tls: Literal["starttls", "ssl"] = "starttls"
+    redis_url: SecretStr | None = None
 
     @model_validator(mode="after")
     def validate_production(self) -> "Settings":
@@ -25,6 +32,10 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Set SECRET_KEY to a random secret of at least 32 characters in production"
             )
+        if self.smtp_host and not self.smtp_from:
+            raise ValueError("SMTP_FROM is required when SMTP_HOST is set")
+        if self.environment == "production" and self.mail_delivery_enabled and not self.smtp_host:
+            raise ValueError("Configure SMTP_HOST/SMTP_FROM or disable MAIL_DELIVERY_ENABLED")
         if self.database_url.startswith("sqlite://"):
             self.database_url = self.database_url.replace("sqlite://", "sqlite+aiosqlite://", 1)
         elif self.database_url.startswith(("postgres://", "postgresql://")):

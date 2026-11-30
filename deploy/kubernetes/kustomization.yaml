@@ -5,6 +5,7 @@ resources:
   - namespace.yaml
   - postgres.yaml
   - api.yaml
+  - redis.yaml
 images:
   - name: flunky
     newName: flunky

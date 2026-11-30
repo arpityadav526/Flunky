@@ -13,6 +13,14 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  redis:
+    image: redis:8.2.3-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 10
   api:
     image: flunky:local
     build: .
@@ -22,10 +30,19 @@ services:
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/setup_container.py first}
       ENVIRONMENT: production
       SECRET_KEY: ${SECRET_KEY:?Run scripts/setup_container.py first}
-      MAIL_DELIVERY_ENABLED: "false"
+      MAIL_DELIVERY_ENABLED: ${MAIL_DELIVERY_ENABLED:-false}
+      REDIS_URL: redis://redis:6379/0
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_TLS: ${SMTP_TLS:-starttls}
     ports: ['${FLUNKY_BIND_ADDRESS:-127.0.0.1}:${FLUNKY_PORT:-8000}:8000']
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]

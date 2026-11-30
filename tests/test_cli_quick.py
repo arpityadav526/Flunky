@@ -10,6 +10,7 @@ from cli import api_client, config, main, offline, settings, ui
 
 BASE = api_client.BASE_URL
 TASK = {
+    "version": 1,
     "id": 1,
     "title": "Release",
     "priority": "high",

@@ -146,7 +146,12 @@ def test_production_configuration():
         with pytest.raises(ValidationError):
             Settings(_env_file=None, environment="production", secret_key=secret)
     assert (
-        Settings(_env_file=None, environment="production", secret_key="x" * 32).environment
+        Settings(
+            _env_file=None,
+            environment="production",
+            secret_key="x" * 32,
+            mail_delivery_enabled=False,
+        ).environment
         == "production"
     )
     assert (
@@ -182,7 +187,7 @@ def test_migrations_upgrade_downgrade_and_legacy_data(tmp_path):
             "medium",
             "[]",
         )
-        assert connection.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0004"
+        assert connection.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0005"
     migrate("downgrade", "0001")
     migrate("upgrade", "head")
     migrate("downgrade", "base")
@@ -205,6 +210,6 @@ async def test_ready_rejects_stale_migrations(tmp_path, monkeypatch):
     with TestClient(application.app) as client:
         assert client.get("/ready").status_code == 503
         async with engine.begin() as connection:
-            await connection.execute(text("UPDATE alembic_version SET version_num='0004'"))
+            await connection.execute(text("UPDATE alembic_version SET version_num='0005'"))
         assert client.get("/ready").status_code == 200
     await engine.dispose()

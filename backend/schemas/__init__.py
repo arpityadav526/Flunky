@@ -38,6 +38,7 @@ class TaskCreate(BaseModel):
 
 
 class TaskUpdate(BaseModel):
+    expected_version: int | None = Field(default=None, ge=1)
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=10000)
     is_completed: bool | None = None
@@ -55,6 +56,7 @@ class TaskUpdate(BaseModel):
 
 
 class TaskResponse(BaseModel):
+    version: int
     model_config = ConfigDict(from_attributes=True)
     id: int
     title: str

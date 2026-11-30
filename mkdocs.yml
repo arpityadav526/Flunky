@@ -8,6 +8,9 @@ theme:
     primary: cyan
 nav:
   - Home: index.md
+  - Project status: PROJECT_STATUS.md
+  - Recent work: WORK_REPORT.md
+  - Production setup: PRODUCTION_SETUP.md
   - Commands: COMMANDS.md
   - Blueprints: BLUEPRINTS.md
   - Backend: BACKEND.md

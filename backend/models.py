@@ -24,6 +24,8 @@ class Task(Base):
     __tablename__ = "tasks"
     __table_args__ = (UniqueConstraint("user_id", "client_id", name="uq_task_client_id"),)
     client_id: Mapped[str | None] = mapped_column(String(36))
+    version: Mapped[int] = mapped_column(default=1, server_default="1", nullable=False)
+    __mapper_args__ = {"version_id_col": version}
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     title: Mapped[str] = mapped_column(String(255))

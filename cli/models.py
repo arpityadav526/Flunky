@@ -9,6 +9,7 @@ class APIModel(BaseModel):
 
 
 class Task(APIModel):
+    version: int | None = None
     id: int
     title: str
     description: str | None = None

@@ -537,6 +537,8 @@ app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) openWindow
         )
     else:
         package["main"] = "index.js"
+        # Scoped advisory fix; verified with Expo fingerprint generation and template checks.
+        package["overrides"] = {"@expo/fingerprint": {"minimatch": "11.0.9"}}
         package["dependencies"] = {"expo": "~57.0.26", "react": "19.2.3", "react-native": "0.86.3"}
         package["devDependencies"]["@types/react"] = "^19.2.0"
         package["scripts"].update(

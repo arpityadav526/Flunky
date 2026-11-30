@@ -114,7 +114,9 @@ async def send_action(db: AsyncSession, user: User, kind: str) -> None:
         )
     )
     await db.commit()
-    mail.mailer.send(user.email, kind, raw)
+    from starlette.concurrency import run_in_threadpool
+
+    await run_in_threadpool(mail.mailer.send, user.email, kind, raw)
 
 
 async def consume_action(db: AsyncSession, raw: str, kind: str) -> User:

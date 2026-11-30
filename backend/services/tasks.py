@@ -1,8 +1,10 @@
 from datetime import datetime, timezone
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.exc import StaleDataError
 
 from backend.models import Task
 from backend.repositories.tasks import owned_task
@@ -36,12 +38,28 @@ async def create(db: AsyncSession, user_id: int, value: TaskCreate) -> Task:
     return task
 
 
+def check_version(task: Task, expected: int | None) -> None:
+    if expected is not None and task.version != expected:
+        raise HTTPException(409, "Task changed on another device. Refresh before editing.")
+
+
+async def commit(db: AsyncSession) -> None:
+    try:
+        await db.commit()
+    except StaleDataError:
+        await db.rollback()
+        raise HTTPException(
+            409, "Task changed on another device. Refresh before editing."
+        ) from None
+
+
 async def update(db: AsyncSession, task: Task, value: TaskUpdate) -> Task:
-    for key, field in value.model_dump(exclude_unset=True).items():
+    check_version(task, value.expected_version)
+    for key, field in value.model_dump(exclude_unset=True, exclude={"expected_version"}).items():
         if field is None and key in {"title", "is_completed", "priority", "tags"}:
             continue
         setattr(task, key, field)
-    await db.commit()
+    await commit(db)
     await db.refresh(task)
     return task
 
@@ -54,5 +72,5 @@ async def bulk(db: AsyncSession, user_id: int, ids: list[int], *, delete: bool) 
             task.deleted_at = datetime.now(timezone.utc)
         else:
             task.is_completed = True
-    await db.commit()
+    await commit(db)
     return len(tasks)

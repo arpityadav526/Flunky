@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Iterator
 from uuid import uuid4
 
+from filelock import FileLock, Timeout
 from platformdirs import user_data_path
 
 from cli import api_client, config, settings
@@ -62,6 +63,13 @@ def _remote(
     payload: dict[str, Any] | None = None,
     params: dict[str, Any] | None = None,
 ) -> Any:
+    if payload is not None:
+        payload = dict(payload)
+        expected = payload.pop("_expected_version", None)
+        if expected is not None:
+            params = {**(params or {}), "expected_version": expected}
+            if method == "PUT":
+                payload["expected_version"] = expected
     token, _ = _credentials()
     try:
         token = config.load_token() or token
@@ -131,7 +139,11 @@ def list_tasks(**filters: Any) -> tuple[list[dict[str, Any]], bool]:
         return rows[offset : offset + limit], True
 
 
-def get_task(task_id: int) -> tuple[dict[str, Any], bool]:
+def get_task(task_id: int, *, server: bool = False) -> tuple[dict[str, Any], bool]:
+    if server:
+        if task_id <= 0:
+            raise ValueError("A task created offline has no server copy until sync creates it.")
+        return dict(_remote("GET", f"/{task_id}", params={"deleted": True})), False
     with database() as db:
         if not db.execute("SELECT 1 FROM outbox LIMIT 1").fetchone() and task_id > 0:
             try:
@@ -181,10 +193,11 @@ def mutate(
     task_id: int, payload: dict[str, Any], action: str = "update", *, record: bool = True
 ) -> tuple[dict[str, Any], bool]:
     previous, cached = get_task(task_id)
+    payload = {**payload, "_expected_version": previous.get("version")}
     method = "DELETE" if action == "delete" else ("POST" if action == "restore" else "PUT")
     suffix = f"/{task_id}" + ("/restore" if action == "restore" else "")
     offline = cached
-    task = {**previous, **payload}
+    task = {**previous, **{k: v for k, v in payload.items() if k != "_expected_version"}}
     if action == "delete":
         task["deleted_at"] = datetime.now(timezone.utc).isoformat()
     elif action == "restore":
@@ -194,6 +207,8 @@ def mutate(
             result = _remote(method, suffix, payload or None)
             if result:
                 task = result
+            elif previous.get("version"):
+                task["version"] = previous["version"] + 1
         except api_client.APIError as exc:
             if not _offline(exc):
                 raise
@@ -235,7 +250,15 @@ def undo() -> tuple[dict[str, Any], bool]:
         if cached is None:
             raise ValueError("Deleted task is not cached; use the server restore endpoint.")
         try:
-            result = _remote("POST", f"/{task_id}/restore") if task_id > 0 and not pending else None
+            result = (
+                _remote(
+                    "POST",
+                    f"/{task_id}/restore",
+                    {"_expected_version": json.loads(cached[0]).get("version")},
+                )
+                if task_id > 0 and not pending
+                else None
+            )
         except api_client.APIError as exc:
             if not _offline(exc):
                 raise
@@ -246,7 +269,11 @@ def undo() -> tuple[dict[str, Any], bool]:
             if result is None:
                 db.execute(
                     "INSERT INTO outbox(method,task_id,payload) VALUES (?,?,?)",
-                    ("POST_restore", task_id, "{}"),
+                    (
+                        "POST_restore",
+                        task_id,
+                        json.dumps({"_expected_version": task.get("version")}),
+                    ),
                 )
         result_pair = (task, result is None)
     else:
@@ -269,7 +296,53 @@ def undo() -> tuple[dict[str, Any], bool]:
     return result_pair
 
 
-def sync() -> dict[str, int]:
+def sync(accept_server: int | None = None, retry_local: int | None = None) -> dict[str, int]:
+    _, key = _credentials()
+    directory = Path(os.environ.get("FLUNKY_DATA_DIR", str(user_data_path("flunky"))))
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        with FileLock(directory / f"sync-{key}.lock", timeout=0):
+            if accept_server is not None and retry_local is not None:
+                raise ValueError("Choose --accept-server or --retry-local, not both.")
+            if accept_server is not None or retry_local is not None:
+                _resolve(
+                    accept_server if accept_server is not None else retry_local,
+                    keep_local=retry_local is not None,
+                )
+            return _sync()
+    except Timeout:
+        raise ValueError("Sync is already running for this account. Try again later.") from None
+
+
+def _resolve(task_id: int | None, *, keep_local: bool) -> None:
+    if task_id is None or task_id <= 0:
+        raise ValueError("Pass the positive server task ID shown in the conflict error.")
+    remote = _remote("GET", f"/{task_id}", params={"deleted": True})
+    if not remote.get("version"):
+        raise ValueError("The server must be upgraded before resolving version conflicts.")
+    with database() as db:
+        ids = [task_id] + [
+            r[0] for r in db.execute("SELECT local_id FROM id_map WHERE remote_id=?", (task_id,))
+        ]
+        for local_id in ids:
+            if keep_local:
+                for row in list(
+                    db.execute("SELECT id,payload FROM outbox WHERE task_id=?", (local_id,))
+                ):
+                    payload = json.loads(row["payload"])
+                    payload["_expected_version"] = remote["version"]
+                    db.execute(
+                        "UPDATE outbox SET payload=? WHERE id=?", (json.dumps(payload), row["id"])
+                    )
+            else:
+                db.execute("DELETE FROM outbox WHERE task_id=?", (local_id,))
+                db.execute("DELETE FROM history WHERE task_id=?", (local_id,))
+                db.execute("DELETE FROM tasks WHERE id=?", (local_id,))
+        if not keep_local:
+            _put(db, remote)
+
+
+def _sync() -> dict[str, int]:
     count = 0
     with database() as db:
         queue = list(db.execute("SELECT * FROM outbox ORDER BY id"))
@@ -285,12 +358,30 @@ def sync() -> dict[str, int]:
             if method == "POST"
             else f"/{task_id}" + ("/restore" if method == "POST_restore" else "")
         )
+        with database() as db:
+            current = db.execute("SELECT payload FROM outbox WHERE id=?", (item["id"],)).fetchone()
+        if current is None:
+            continue
+        payload = json.loads(current["payload"])
+        if method != "POST" and not payload.get("_expected_version"):
+            raise api_client.APIError(
+                f"Task {task_id} has queued changes without a base version. "
+                f"Review them, then use `flunky sync --retry-local {task_id}` or "
+                f"`flunky sync --accept-server {task_id}`.",
+                409,
+            )
         try:
-            result = _remote(method.split("_")[0], path, json.loads(item["payload"]))
+            result = _remote(method.split("_")[0], path, payload)
         except api_client.APIError as exc:
-            if method != "DELETE" or exc.status_code != 404:
-                raise
-            result = None
+            if exc.status_code in (409, 404):
+                raise api_client.APIError(
+                    f"Task {task_id} changed or was deleted on another device. "
+                    "Your queued changes are preserved. Review with `flunky show "
+                    f"{task_id} --server`; use `flunky sync --accept-server {task_id}` to discard "
+                    f"them or `flunky sync --retry-local {task_id}` to explicitly replay them.",
+                    409,
+                ) from None
+            raise
         with database() as db:
             if method == "POST":
                 db.execute(
@@ -299,6 +390,24 @@ def sync() -> dict[str, int]:
                 db.execute("DELETE FROM tasks WHERE id=?", (item["task_id"],))
             if result:
                 _put(db, result)
+            version = result.get("version") if result else payload.get("_expected_version", 0) + 1
+            if result is None and version:
+                cached = db.execute("SELECT data FROM tasks WHERE id=?", (task_id,)).fetchone()
+                if cached:
+                    _put(db, {**json.loads(cached["data"]), "version": version})
+            if version:
+                for pending in list(
+                    db.execute(
+                        "SELECT id,payload FROM outbox WHERE task_id=? AND id>?",
+                        (item["task_id"], item["id"]),
+                    )
+                ):
+                    fields = json.loads(pending["payload"])
+                    fields["_expected_version"] = version
+                    db.execute(
+                        "UPDATE outbox SET payload=? WHERE id=?",
+                        (json.dumps(fields), pending["id"]),
+                    )
             db.execute("DELETE FROM outbox WHERE id=?", (item["id"],))
         count += 1
     return {"synced": count, "pending": 0}

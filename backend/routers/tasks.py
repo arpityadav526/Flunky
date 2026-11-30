@@ -79,8 +79,8 @@ async def bulk_delete(value: BulkTasks, db: DB, user: CurrentUser) -> dict[str, 
 
 
 @router.get("/{task_id}", response_model=TaskResponse)
-async def get_task(task_id: int, db: DB, user: CurrentUser) -> TaskResponse:
-    return TaskResponse.model_validate(await owned_task(db, task_id, user.id))
+async def get_task(task_id: int, db: DB, user: CurrentUser, deleted: bool = False) -> TaskResponse:
+    return TaskResponse.model_validate(await owned_task(db, task_id, user.id, deleted=deleted))
 
 
 @router.put("/{task_id}", response_model=TaskResponse)
@@ -90,17 +90,29 @@ async def update_task(task_id: int, value: TaskUpdate, db: DB, user: CurrentUser
 
 
 @router.delete("/{task_id}", status_code=204)
-async def delete_task(task_id: int, db: DB, user: CurrentUser) -> Response:
+async def delete_task(
+    task_id: int,
+    db: DB,
+    user: CurrentUser,
+    expected_version: Annotated[int | None, Query(ge=1)] = None,
+) -> Response:
     task = await owned_task(db, task_id, user.id)
+    tasks.check_version(task, expected_version)
     task.deleted_at = datetime.now(timezone.utc)
-    await db.commit()
+    await tasks.commit(db)
     return Response(status_code=204)
 
 
 @router.post("/{task_id}/restore", response_model=TaskResponse)
-async def restore_task(task_id: int, db: DB, user: CurrentUser) -> TaskResponse:
+async def restore_task(
+    task_id: int,
+    db: DB,
+    user: CurrentUser,
+    expected_version: Annotated[int | None, Query(ge=1)] = None,
+) -> TaskResponse:
     task = await owned_task(db, task_id, user.id, deleted=True)
+    tasks.check_version(task, expected_version)
     task.deleted_at = None
-    await db.commit()
+    await tasks.commit(db)
     await db.refresh(task)
     return TaskResponse.model_validate(task)

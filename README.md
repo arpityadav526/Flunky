@@ -4,7 +4,7 @@ Manage developer tasks and generate project structures from your terminal.
 
 Flunky provides a Typer/Rich CLI, an optional Textual task board, a FastAPI backend, and templates for ten project stacks. Project generation works locally; task management connects to the API and supports cached reads and queued offline changes.
 
-**Start here:** [Complete TXT guide](docs/USER_GUIDE.txt) · [Command reference](docs/COMMANDS.md) · [Launch readiness](docs/LAUNCH_READINESS.md)
+**Start here:** [Project status in plain English](docs/PROJECT_STATUS.md) · [Complete TXT guide](docs/USER_GUIDE.txt) · [Command reference](docs/COMMANDS.md) · [Launch readiness](docs/LAUNCH_READINESS.md)
 
 ![Flunky CLI demo](docs/demos/cli.gif)
 
@@ -62,7 +62,7 @@ Add-ons: `docker`, `ci`, `database`, `auth`, `linting`, `docs-site`, `testing`, 
 
 ## Run the task backend
 
-The production backend is live at **https://flunky-api.vercel.app**, backed by Neon Postgres. The installed Mac CLI uses this URL through its `prod` profile. Run `flunky doctor`; no server terminal is needed, and the API does not depend on your Mac staying awake. See [the cloud setup guide](docs/VERCEL_SETUP.txt) for deployment details and limitations. Email verification and password-reset delivery still require an email provider.
+The production backend is live at **https://flunky-api.vercel.app**, backed by Neon Postgres. The installed Mac CLI uses this URL through its `prod` profile. Run `flunky doctor`; no server terminal is needed, and the API does not depend on your Mac staying awake. See [the cloud setup guide](docs/VERCEL_SETUP.txt) for deployment details and limitations. Email verification and password-reset delivery support SMTP; configure your email provider as described in [production configuration](docs/PRODUCTION_SETUP.md).
 
 To use the hosted backend on another machine:
 
@@ -119,6 +119,8 @@ flunky done 1
 flunky undo
 flunky rm 1 --yes
 flunky sync                      # Replay queued offline changes
+flunky show 1 --server            # Inspect the server copy during a conflict
+flunky sync --accept-server 1     # Discard this task's queued edits and keep server copy
 flunky tui                       # Full-screen board
 flunky logout
 ```
@@ -156,7 +158,6 @@ Flunky/
 │   ├── performance/             Startup measurement evidence
 │   └── verification/            CLI logs and dependency audit evidence
 ├── .github/                     CI, documentation, security and release workflows
-├── my-ml-project/               Existing user-generated example, preserved
 ├── pyproject.toml               Package metadata, dependencies and tool settings
 ├── uv.lock                      Resolved Python dependencies
 ├── alembic.ini                  Migration configuration
@@ -167,7 +168,7 @@ Flunky/
 
 Template filenames mirror the files they generate: for example, `cli/templates/fastapi/src/__package_name__/api.py.j2`. Each manifest maps its source files to rendered destinations. Maintain the assets through `scripts/build_template_assets.py`; regeneration preserves the layout.
 
-Local environments, databases, secrets, editor settings, caches, logs and build products are ignored by Git. `.venv/` is the uv development environment. `build/`, `dist/` and `site/` are generated as needed rather than maintained as source. Existing local environments and personal project data are preserved during repository cleanup.
+Local environments, databases, secrets, editor settings, caches, logs and build products are ignored by Git. `.venv/` is the uv development environment. `build/`, `dist/` and `site/` are generated as needed rather than maintained as source. Generated personal/sample projects belong outside this repository. The November 30 cleanup preserved the existing samples in a sibling backup folder; see [project status](docs/PROJECT_STATUS.md).
 
 ## Architecture
 
@@ -211,6 +212,6 @@ The exhaustive blueprint check generates 12,800 combinations. Installed-wheel co
 
 Recorded M7 verification: 625 tests passed on macOS Python 3.10–3.13, 92.50% coverage, 109 real installed-CLI invocations, and 14.4 ms mean warm help startup on Apple M3. PostgreSQL/Docker and a local arm64 standalone build were also exercised. See [verification evidence](docs/VERIFICATION.md) for the scope of each run and subsequent cleanup checks.
 
-Public launch still needs hosted Windows/Linux/Intel CLI validation, publishing and signing setup, production email/shared rate-limit adapters, and resolution of the generated Expo dependency advisories. Native packaging and some library-specific work remain project responsibilities. There is no billing or AI agent. The [launch report](docs/LAUNCH_READINESS.md) documents the limitations rather than claiming those gates have passed.
+Public launch still needs hosted Windows/Linux/Intel CLI validation, publishing and signing setup, production SMTP/Redis configuration, and hosted validation of the updated mobile template. The current local mobile audit reports zero advisories. Native packaging and some library-specific work remain project responsibilities. There is no billing or AI agent. The [launch report](docs/LAUNCH_READINESS.md) documents the limitations rather than claiming those gates have passed.
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Release procedure](docs/RELEASING.md) · [MIT license](LICENSE)

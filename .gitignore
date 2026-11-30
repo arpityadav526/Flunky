@@ -35,3 +35,6 @@ Desktop.ini
 /status.txt
 .install-check/
 .vercel
+# Local generated samples (keep application source in cli/ and backend/)
+/test-project/
+/my-ml-project/

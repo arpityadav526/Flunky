@@ -1,0 +1,41 @@
+# Flunky: current project status
+
+Reviewed November 30, 2026. Version 0.1.0.
+
+Flunky is a working terminal tool with two main jobs:
+
+- **Manage tasks:** accounts, priorities, due dates, a terminal task board, offline changes, and sync.
+- **Start projects:** starter code, documentation, and checks for ten technology stacks. This works locally without an account.
+
+## Improvements completed
+
+- Real email delivery support through an SMTP provider.
+- Shared request protection through Redis, with Compose/Kubernetes configuration.
+- One sync process per account/cache on a machine.
+- Task versions that detect edits from another device, preserve queued changes, and let you choose which copy to keep.
+- A scoped mobile dependency fix, with a fresh zero-advisory npm audit and generated-project tests/build checks.
+- Refreshed lockfile, a pinned CI package manager, and a successful fresh Python 3.12 documentation build.
+
+See [the work report](WORK_REPORT.md) for validation and [production setup](PRODUCTION_SETUP.md) for configuration/migration instructions.
+
+## What you still need to arrange
+
+SMTP credentials and a verified sender, a hosted Redis URL, deployment of these changes, and public-release/signing account setup. Native device/installer testing and hosted platform CI still need to run before a public release. Generic auth/library template limitations remain documented in the blueprint guide. There is no AI agent or billing system.
+
+## Repository layout
+
+| Folder | Purpose |
+| --- | --- |
+| `cli/` | Terminal commands, offline cache, task board, and templates |
+| `backend/` | Accounts, task API, and database access |
+| `migrations/` | Database upgrade steps |
+| `tests/` | Automated checks |
+| `scripts/` | Build and verification helpers |
+| `docs/` | Guides and verification evidence |
+| `deploy/`, `.github/` | Deployment and automation configuration |
+
+## Cleanup
+
+Generated samples were moved intact to `/Users/arpityadav526/Desktop/Flunky-cleanup-backup-2026-11-30/`. Old caches/build output were removed; databases, credentials, editor settings, and existing Python environments were preserved. A moved sample's virtual environment may need recreating because launcher paths can reference its old location.
+
+Production rollout, database migration, and live SMTP/Redis verification remain pending deployment checks.

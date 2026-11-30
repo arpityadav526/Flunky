@@ -244,7 +244,8 @@ Global flags (before or after a command): --json --quiet --no-color --yes --debu
 │   task_id      <int>                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --help          Show this message and exit.                                  │
+│ --server          Read the server copy without replacing queued local edits  │
+│ --help            Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -324,7 +325,11 @@ Global flags (before or after a command): --json --quiet --no-color --yes --debu
  Send queued offline changes in order. Example: flunky sync --json.             
                                                                                 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --help          Show this message and exit.                                  │
+│ --accept-server        <int>  Discard queued edits for this task and keep    │
+│                               its server version                             │
+│ --retry-local          <int>  Explicitly replay queued edits over the        │
+│                               current server version                         │
+│ --help                        Show this message and exit.                    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 

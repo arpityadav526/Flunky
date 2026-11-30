@@ -140,9 +140,14 @@ def upcoming() -> None:
         ui.console.print("[offline] Cached tasks", markup=False)
 
 
-def show(task_id: int | None = typer.Argument(None)) -> None:
+def show(
+    task_id: int | None = typer.Argument(None),
+    server: bool = typer.Option(
+        False, "--server", help="Read the server copy without replacing queued local edits"
+    ),
+) -> None:
     """Inspect a task or choose one. Example: flunky show 42."""
-    task, cached = offline.get_task(selected(task_id))
+    task, cached = offline.get_task(selected(task_id), server=server)
     ui.output({**task, "offline": cached})
 
 
@@ -197,9 +202,18 @@ def undo() -> None:
     report(offline.undo(), "Last change undone")
 
 
-def sync() -> None:
+def sync(
+    accept_server: int | None = typer.Option(
+        None,
+        "--accept-server",
+        help="Discard queued edits for this task and keep its server version",
+    ),
+    retry_local: int | None = typer.Option(
+        None, "--retry-local", help="Explicitly replay queued edits over the current server version"
+    ),
+) -> None:
     """Send queued offline changes in order. Example: flunky sync --json."""
-    result = offline.sync()
+    result = offline.sync(accept_server=accept_server, retry_local=retry_local)
     ui.output(result, f"Synced {result['synced']} queued change(s).")
 
 
