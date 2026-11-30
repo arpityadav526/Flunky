@@ -1,14 +1,19 @@
 """Generate command help from the actual Typer tree, including nested commands."""
 
+import os
 from pathlib import Path
 
-from typer.main import get_command
-from typer.testing import CliRunner
-
-from cli.main import app
-
-
 def main():
+    # Normalize terminal settings before Typer/Rich imports to keep CI output reproducible.
+    for variable in ("FORCE_COLOR", "CLICOLOR_FORCE", "PY_COLORS"):
+        os.environ.pop(variable, None)
+    os.environ.update(NO_COLOR="1", TERM="dumb", COLUMNS="100")
+
+    from typer.main import get_command
+    from typer.testing import CliRunner
+
+    from cli.main import app
+
     runner = CliRunner()
     output = [
         "# Command reference\n",

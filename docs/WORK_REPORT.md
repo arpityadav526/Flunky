@@ -17,7 +17,7 @@
 - Wheel and source archive built successfully in `/tmp/flunky-db-limits-build/`.
 - Ruff lint/format and mypy (49 modules) passed; `uv lock --check` passed.
 - A fresh Python 3.12 environment completed the docs workflow's locked dependency sync, command-reference generation, and strict MkDocs build.
-- The failed [hosted documentation run](https://github.com/arpityadav526/Flunky/actions/runs/43539306248) rejected a stale lockfile during dependency setup, before docs generation. It used a different unpinned uv version; CI now uses the locally verified version with the refreshed lockfile. The next hosted run must verify this revision.
+- The failed [hosted documentation run](https://github.com/arpityadav526/Flunky/actions/runs/43539306248) rejected a stale lockfile during dependency setup, before docs generation. It used a different unpinned uv version; CI now uses the locally verified version with the refreshed lockfile. A later hosted run reached reference generation and exposed ANSI/dimension differences from CI environment variables; the generator now normalizes terminal settings. Local normal and forced-color outputs match.
 - Generated React Native project: fresh npm install, tests, lint, TypeScript build, and Expo fingerprint generation passed. Fresh npm audit: **zero advisories**, saved in `verification/expo-audit.json`. Native app/device behavior was not exercised.
 - All 1,280 React Native stack/layout/add-on generation combinations passed.
 - Isolated live server/real CLI smoke passed account login, task lifecycle, logout, and token revocation.
