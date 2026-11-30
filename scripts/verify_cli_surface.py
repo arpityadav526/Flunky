@@ -43,6 +43,8 @@ def main():
             "BROWSER": "true",
             "NO_COLOR": "1",
             "CI": "1",
+            "PYTHONIOENCODING": "utf-8",
+            "PYTHONUTF8": "1",
         }
         subprocess.run(
             [sys.executable, "-m", "alembic", "upgrade", "head"],
@@ -56,7 +58,14 @@ def main():
             nonlocal count
             command = [executable, *(["--json"] if structured else []), *argv]
             result = subprocess.run(
-                command, cwd=work, env=env, input=input, text=True, capture_output=True, timeout=45
+                command,
+                cwd=work,
+                env=env,
+                input=input,
+                text=True,
+                encoding="utf-8",
+                capture_output=True,
+                timeout=45,
             )
             assert result.returncode == code, (
                 f"{argv}: {result.returncode}\n{result.stdout}\n{result.stderr}"
@@ -218,6 +227,7 @@ def main():
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                encoding="utf-8",
             )
             try:
                 user_code = None

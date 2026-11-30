@@ -41,4 +41,8 @@ Production rollout, database migration, and live SMTP/database limiter verificat
 - Minimum Flunky Python version is now 3.11 because patched dependencies require it; Python 3.10 reached upstream end of life on October 1, 2026. Installation guides and the CI matrix match this requirement. Generated Python starters retain their separate requirements.
 - Flutter starter imports standalone `material_ui` and declares the matching SDK minimums. Analyzer warnings are not suppressed.
 - Blueprint jobs no longer cancel sibling stacks after a single failure. Branch CI concurrency cancels superseded runs.
-- Local validation: 663 passed, five PostgreSQL-only cases skipped, three snapshots, 93.09% coverage; Ruff/mypy, strict docs build, and 1,280 Flutter generation combinations passed. Windows execution and actual Flutter analyze/widget tests are verified by hosted CI rather than claimed as local checks.
+- Local validation: 664 passed, five PostgreSQL-only cases skipped, three snapshots, 93.05% coverage; Ruff/mypy, strict docs build, and 1,280 Flutter generation combinations passed. Windows execution and actual Flutter analyze/widget tests are verified by hosted CI rather than claimed as local checks.
+
+- Hosted audit and Flutter analyzer/widget checks passed on the CI repair commit. Windows passed unit tests, then exposed a subprocess decoding issue in installed-CLI verification; the verification script now explicitly exchanges UTF-8 instead of using Windows-1252.
+- Added a subprocess regression test for command-reference generation under GitHub Actions/forced-color/narrow-terminal variables. The generator explicitly fixes Typer's terminal mode/width, and both environments produce identical, ANSI-free documentation.
+- After the UTF-8 reader fix, all 109 real CLI subprocess invocations passed locally, including help for every command, all ten starters, offline replay, and device login.

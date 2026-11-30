@@ -8,7 +8,13 @@ def main():
     # Normalize terminal settings before Typer/Rich imports to keep CI output reproducible.
     for variable in ("FORCE_COLOR", "CLICOLOR_FORCE", "PY_COLORS"):
         os.environ.pop(variable, None)
-    os.environ.update(NO_COLOR="1", TERM="dumb", COLUMNS="100")
+    os.environ.update(
+        NO_COLOR="1",
+        TERM="dumb",
+        COLUMNS="100",
+        TERMINAL_WIDTH="100",
+        _TYPER_FORCE_DISABLE_TERMINAL="1",
+    )
 
     from typer.main import get_command
     from typer.testing import CliRunner
