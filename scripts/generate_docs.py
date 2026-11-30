@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 
+
 def main():
     # Normalize terminal settings before Typer/Rich imports to keep CI output reproducible.
     for variable in ("FORCE_COLOR", "CLICOLOR_FORCE", "PY_COLORS"):
@@ -27,7 +28,12 @@ def main():
         if result.exit_code:
             raise RuntimeError(result.output)
         output.extend(
-            [f"## flunky {' '.join(path)}\n", "```text\n" + result.output.rstrip() + "\n```\n"]
+            [
+                f"## flunky {' '.join(path)}\n",
+                "```text\n"
+                + "\n".join(line.rstrip() for line in result.output.splitlines()).rstrip()
+                + "\n```\n",
+            ]
         )
         for name, child in getattr(command, "commands", {}).items():
             if not child.hidden:
