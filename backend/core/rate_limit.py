@@ -1,21 +1,22 @@
-"""Replace RateLimiter with a shared Redis adapter for multi-instance deployments."""
+"""Request limits shared through the existing application database in PostgreSQL deployments."""
 
 import hashlib
+import math
+import secrets
 import time
 from collections import deque
-from typing import Any, Protocol
+from typing import Literal
 
 from fastapi import HTTPException
-from redis import Redis
-from redis.exceptions import RedisError
+from sqlalchemy import delete, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.core.config import settings
-
-
-class RateLimiter(Protocol):
-    def check(self, key: str, limit: int, window: float) -> None: ...
-    def failure(self, key: str) -> None: ...
-    def success(self, key: str) -> None: ...
+from backend.database import SessionLocal
+from backend.models import RateLimit
 
 
 class MemoryRateLimiter:
@@ -64,72 +65,133 @@ class MemoryRateLimiter:
         self.failures.pop(key, None)
 
 
-class RedisRateLimiter:
-    """Atomic, shared limits; key expiry bounds storage and outages fail closed."""
+class DatabaseRateLimiter:
+    """Independent committed transactions keep failed login attempts durable.
 
-    def __init__(self, client: Any) -> None:
-        self.client = client
+    PostgreSQL row locks serialize updates to a hashed key across workers.
+    SQLite uses a write transaction for development/integration tests.
+    """
 
-    def _key(self, key: str) -> str:
-        return "flunky:limit:{" + hashlib.sha256(key.encode()).hexdigest() + "}"
+    def __init__(self, factory: async_sessionmaker[AsyncSession]) -> None:
+        self.factory = factory
 
-    def _eval(self, script: str, key: str, *args: Any) -> Any:
-        try:
-            return self.client.eval(script, 1, self._key(key), *args)
-        except RedisError:
-            raise HTTPException(503, "Request protection unavailable. Try again later.") from None
+    @staticmethod
+    def _key(key: str) -> str:
+        return hashlib.sha256(key.encode()).hexdigest()
 
-    def check(self, key: str, limit: int = 10, window: float = 60) -> None:
-        retry = self._eval(
-            """
-            local t = redis.call('TIME')
-            local now = tonumber(t[1]) + tonumber(t[2]) / 1000000
-            local until_at = tonumber(redis.call('HGET', KEYS[1], 'until') or '0')
-            if until_at > now then return math.ceil(until_at - now) end
-            local start = tonumber(redis.call('HGET', KEYS[1], 'start') or '0')
-            local count = tonumber(redis.call('HGET', KEYS[1], 'hits') or '0')
-            if now - start >= tonumber(ARGV[2]) then start = now; count = 0 end
-            if count >= tonumber(ARGV[1]) then
-                return math.max(1, math.ceil(start + tonumber(ARGV[2]) - now))
-            end
-            redis.call('HSET', KEYS[1], 'start', start, 'hits', count + 1)
-            redis.call('EXPIRE', KEYS[1], math.max(1800, math.ceil(tonumber(ARGV[2]))))
-            return 0
-        """,
-            key,
-            limit,
-            window,
+    @staticmethod
+    async def _now(db: AsyncSession) -> float:
+        sql = (
+            "SELECT EXTRACT(EPOCH FROM clock_timestamp())"
+            if db.get_bind().dialect.name == "postgresql"
+            else "SELECT (julianday('now') - 2440587.5) * 86400.0"
         )
+        return float(await db.scalar(text(sql)))
+
+    async def cleanup(self) -> None:
+        async with self.factory() as db, db.begin():
+            now = await self._now(db)
+            expired = (
+                select(RateLimit.key)
+                .where(RateLimit.expires_at <= now)
+                .order_by(RateLimit.key)
+                .limit(100)
+                .with_for_update(skip_locked=True)
+            )
+            await db.execute(
+                delete(RateLimit).where(RateLimit.key.in_(expired), RateLimit.expires_at <= now)
+            )
+
+    async def _apply(
+        self,
+        key: str,
+        action: Literal["check", "failure", "success"],
+        limit: int = 10,
+        window: float = 60,
+    ) -> None:
+        retry = 0
+        try:
+            # Incremental cleanup bounds each cleanup operation and skips busy keys.
+            if secrets.randbelow(100) == 0:
+                await self.cleanup()
+            async with self.factory() as db, db.begin():
+                dialect = db.get_bind().dialect.name
+                if dialect == "sqlite":
+                    await db.execute(text("BEGIN IMMEDIATE"))
+                insert = pg_insert if dialect == "postgresql" else sqlite_insert
+                hashed = self._key(key)
+                await db.execute(
+                    insert(RateLimit)
+                    .values(key=hashed)
+                    .on_conflict_do_nothing(index_elements=["key"])
+                )
+                row = (
+                    await db.scalars(
+                        select(RateLimit).where(RateLimit.key == hashed).with_for_update()
+                    )
+                ).one()
+                now = await self._now(db)
+                if row.expires_at <= now:
+                    row.hits = row.failures = 0
+                    row.window_start = row.blocked_until = 0
+                if action == "check":
+                    if row.blocked_until > now:
+                        retry = max(1, math.ceil(row.blocked_until - now))
+                    else:
+                        if now - row.window_start >= window:
+                            row.window_start, row.hits = now, 0
+                        if row.hits >= limit:
+                            retry = max(1, math.ceil(row.window_start + window - now))
+                        else:
+                            row.hits += 1
+                elif action == "failure":
+                    row.failures += 1
+                    if row.failures >= 5:
+                        row.blocked_until = now + min(900, 2 ** min(row.failures, 10))
+                else:
+                    row.failures, row.blocked_until = 0, 0
+                if not retry:
+                    row.expires_at = now + max(1800, window)
+        except SQLAlchemyError:
+            raise HTTPException(503, "Request protection unavailable. Try again later.") from None
         if retry:
             raise HTTPException(
                 429, "Too many attempts. Wait before retrying.", headers={"Retry-After": str(retry)}
             )
 
-    def failure(self, key: str) -> None:
-        self._eval(
-            """
-            local count = redis.call('HINCRBY', KEYS[1], 'failures', 1)
-            if count >= 5 then
-                local t = redis.call('TIME')
-                local now = tonumber(t[1]) + tonumber(t[2]) / 1000000
-                redis.call('HSET', KEYS[1], 'until', now + math.min(900, 2 ^ math.min(count, 10)))
-            end
-            redis.call('EXPIRE', KEYS[1], 1800)
-            return 0
-        """,
-            key,
-        )
+    async def check(self, key: str, limit: int = 10, window: float = 60) -> None:
+        await self._apply(key, "check", limit, window)
 
-    def success(self, key: str) -> None:
-        self._eval("return redis.call('HDEL', KEYS[1], 'failures', 'until')", key)
+    async def failure(self, key: str) -> None:
+        await self._apply(key, "failure")
+
+    async def success(self, key: str) -> None:
+        await self._apply(key, "success")
 
 
-limiter: RateLimiter = (
-    RedisRateLimiter(
-        Redis.from_url(
-            settings.redis_url.get_secret_value(), socket_timeout=3, socket_connect_timeout=3
-        )
-    )
-    if settings.redis_url
+limiter: MemoryRateLimiter | DatabaseRateLimiter = (
+    DatabaseRateLimiter(SessionLocal)
+    if settings.database_url.startswith("postgresql")
     else MemoryRateLimiter()
 )
+
+
+async def check(key: str, limit: int = 10, window: float = 60) -> None:
+    if isinstance(limiter, DatabaseRateLimiter):
+        await limiter.check(key, limit, window)
+    else:
+        limiter.check(key, limit, window)
+
+
+async def failure(key: str) -> None:
+    if isinstance(limiter, DatabaseRateLimiter):
+        await limiter.failure(key)
+    else:
+        limiter.failure(key)
+
+
+async def success(key: str) -> None:
+    if isinstance(limiter, DatabaseRateLimiter):
+        await limiter.success(key)
+    else:
+        limiter.success(key)

@@ -39,3 +39,5 @@
 - M7: Upgraded generated Electron to 44.5.1 and Expo to SDK 57 with React Native 0.86.3/React 19.2.3 after npm audits; Electron is clean, but Expo's unpatched upstream braces/node-forge and uuid advisories remain an explicit release limitation (docs/verification/expo-audit.json).
 - Repository cleanup: Replace numbered template assets with destination-shaped names; keep manifest destinations/content unchanged and explicitly include .env.example.j2 in Git/Docker contexts.
 - Repository cleanup: Keep user data, editor settings and existing environments; remove regenerable build/test output, the byte-identical status.txt duplicate and the unused legacy backend logger shim; consolidate the TXT guide and historical tree under docs/.
+
+- November 30 follow-up: use the existing PostgreSQL database for shared rate limits instead of a separate Redis service. Limiter transactions commit independently of authentication and lock hashed key rows; expired records are removed incrementally. Revision 0006 creates the limiter table. SQLite development retains process-local limits.

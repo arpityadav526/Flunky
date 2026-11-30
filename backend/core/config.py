@@ -22,7 +22,6 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_from: str | None = None
     smtp_tls: Literal["starttls", "ssl"] = "starttls"
-    redis_url: SecretStr | None = None
 
     @model_validator(mode="after")
     def validate_production(self) -> "Settings":

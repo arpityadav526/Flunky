@@ -1,6 +1,6 @@
 # Production services
 
-SMTP delivery and Redis request protection are implemented. Configure them in the hosting provider's environment settings; do not commit credentials.
+SMTP delivery and database-backed shared request protection are implemented. Configure them in the hosting provider's environment settings; do not commit credentials.
 
 ## Email
 
@@ -10,9 +10,11 @@ Production startup rejects enabled delivery without an SMTP host/sender. To run 
 
 ## Shared request limits
 
-Set `REDIS_URL` to a Redis service accessible by every API worker. Use `rediss://` for TLS on hosted services, including credentials as required. With this setting, atomic Redis scripts share request counts and login lockout state; Redis outages return 503 rather than bypassing protection. Keys hash client/account identifiers and expire automatically. The default without Redis remains the development process-local limiter.
+PostgreSQL deployments automatically store request counts and login lockouts in the existing database, using `DATABASE_URL`. No extra service, URL, or subscription is required. The limiter adds database traffic; normal database capacity/billing limits still apply.
 
-Compose and Kubernetes now include Redis and connect the API to it. The bundled Redis service has no public host port; apply private networking/access restrictions in your production cluster or use an authenticated managed service. Restarting the bundled ephemeral Redis clears limits. For hosted Vercel, configure an external Redis URL and SMTP settings; local file changes do not update that deployment.
+Run `uv run alembic upgrade head` (revision `0006`) before starting the updated API. It creates an indexed `rate_limits` table. Keys are hashed, updates use row locks, and each limiter operation commits independently so failed login transactions cannot erase attempts. Multiple API processes/instances connected to the same database share limits. Database errors return 503 instead of bypassing protection.
+
+Expired keys reset on access. Approximately one in 100 limiter operations also removes up to 100 expired keys in a separate transaction, skipping busy PostgreSQL rows. Local SQLite development keeps the existing in-memory limiter. Compose and Kubernetes reuse their existing PostgreSQL service. Remove any old `REDIS_URL` setting; it is no longer used.
 
 ## Offline sync
 
@@ -25,7 +27,7 @@ Inspect the two copies with `flunky show 42` (local while edits are queued) and 
 
 Older queues without a recorded base version require the same explicit decision. A lost mutation response can also stop replay conservatively; review the server copy before resolving. Soft-deleted tasks can be accepted from the server; restoring them requires the restore/undo flow rather than an ordinary update.
 
-Before starting the updated backend, run `uv run alembic upgrade head` against its database (revision `0005`). Existing tasks start at version 1. Back up production data before migration and deploy the backend before the updated CLI. Today's verification used disposable databases only.
+Before starting the updated backend, run `uv run alembic upgrade head` against its database (revision `0006`). Existing tasks start at version 1. Back up production data before migration and deploy the backend before the updated CLI. Today's verification used disposable databases only.
 
 Legacy API callers may omit `expected_version` for compatibility; full stale-read protection requires version-aware clients. PUT accepts `expected_version` in JSON; DELETE and restore accept it as a query parameter. Bulk operations still express unconditional complete/delete intent, but ORM version checks reject simultaneous writes during their transaction.
 

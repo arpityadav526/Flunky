@@ -212,6 +212,6 @@ The exhaustive blueprint check generates 12,800 combinations. Installed-wheel co
 
 Recorded M7 verification: 625 tests passed on macOS Python 3.10–3.13, 92.50% coverage, 109 real installed-CLI invocations, and 14.4 ms mean warm help startup on Apple M3. PostgreSQL/Docker and a local arm64 standalone build were also exercised. See [verification evidence](docs/VERIFICATION.md) for the scope of each run and subsequent cleanup checks.
 
-Public launch still needs hosted Windows/Linux/Intel CLI validation, publishing and signing setup, production SMTP/Redis configuration, and hosted validation of the updated mobile template. The current local mobile audit reports zero advisories. Native packaging and some library-specific work remain project responsibilities. There is no billing or AI agent. The [launch report](docs/LAUNCH_READINESS.md) documents the limitations rather than claiming those gates have passed.
+Public launch still needs hosted Windows/Linux/Intel CLI validation, publishing and signing setup, production SMTP configuration and database migration, and hosted validation of the updated mobile template. The current local mobile audit reports zero advisories. Native packaging and some library-specific work remain project responsibilities. There is no billing or AI agent. The [launch report](docs/LAUNCH_READINESS.md) documents the limitations rather than claiming those gates have passed.
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Release procedure](docs/RELEASING.md) · [MIT license](LICENSE)

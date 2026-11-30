@@ -119,7 +119,7 @@ async def ready() -> JSONResponse:
     try:
         async with SessionLocal() as db:
             revision = await db.scalar(text("SELECT version_num FROM alembic_version"))
-            if revision != "0005":
+            if revision != "0006":
                 return JSONResponse(
                     {"status": "not_ready", "message": "Run alembic upgrade head"}, status_code=503
                 )

@@ -25,6 +25,8 @@ def main():
         "-e",
         "ENVIRONMENT=production",
         "-e",
+        "MAIL_DELIVERY_ENABLED=false",
+        "-e",
         f"SECRET_KEY={secrets.token_urlsafe(48)}",
     ]
     docker("network", "create", network)

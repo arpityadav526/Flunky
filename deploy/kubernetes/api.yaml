@@ -14,7 +14,7 @@ kind: Deployment
 metadata:
   name: api
 spec:
-  # Recreate serializes startup migrations. Request limits are shared through Redis.
+  # Recreate serializes startup migrations. Request limits use the shared PostgreSQL database.
   replicas: 1
   strategy:
     type: Recreate
@@ -58,8 +58,6 @@ spec:
               value: production
             - name: MAIL_DELIVERY_ENABLED
               value: "false"
-            - name: REDIS_URL
-              value: redis://redis:6379/0
             - name: DATABASE_URL
               value: postgresql+asyncpg://flunky@db:5432/flunky
             - name: DATABASE_PASSWORD

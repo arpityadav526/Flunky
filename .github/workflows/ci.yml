@@ -38,6 +38,29 @@ jobs:
           "$CLI" --version
           "$PY" scripts/check_startup.py
           "$PY" -m scripts.verify_cli_surface --cli "$CLI"
+  postgres-limits:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: flunky
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: flunky_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U flunky -d flunky_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      FLUNKY_TEST_POSTGRES_URL: postgresql+asyncpg://flunky:test-only-password@localhost:5432/flunky_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.9.21"
+          python-version: '3.13'
+      - run: uv sync --locked --extra test
+      - run: uv run python -m pytest tests/test_database_rate_limit.py -q
   docker:
     runs-on: ubuntu-latest
     steps:

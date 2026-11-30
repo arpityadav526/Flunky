@@ -1,13 +1,10 @@
 from unittest.mock import MagicMock
 
-import fakeredis
 import pytest
 from fastapi import HTTPException
-from redis.exceptions import ConnectionError
 
 from backend.core.config import Settings
 from backend.core.mail import SMTPMailer
-from backend.core.rate_limit import RedisRateLimiter
 
 
 def test_smtp_tls_delivery_and_failure(monkeypatch):
@@ -33,35 +30,6 @@ def test_smtp_tls_delivery_and_failure(monkeypatch):
         SMTPMailer(settings).send("alice@example.com", "reset", "private-token")
     assert error.value.status_code == 503
     assert "secret" not in error.value.detail
-
-
-def test_shared_limits_lockout_and_recovery():
-    shared = fakeredis.FakeServer()
-    first = RedisRateLimiter(fakeredis.FakeRedis(server=shared))
-    second = RedisRateLimiter(fakeredis.FakeRedis(server=shared))
-    first.check("alice", 2, 60)
-    second.check("alice", 2, 60)
-    with pytest.raises(HTTPException) as error:
-        first.check("alice", 2, 60)
-    assert error.value.status_code == 429
-    for _ in range(5):
-        first.failure("bob")
-    with pytest.raises(HTTPException):
-        second.check("bob")
-    second.success("bob")
-    first.check("bob")
-    assert first.client.ttl(first._key("bob")) > 0
-    first.client.hset(first._key("alice"), "start", 0)
-    first.check("alice", 2, 60)
-
-
-def test_redis_outage_fails_closed():
-    client = MagicMock()
-    client.eval.side_effect = ConnectionError("private host")
-    with pytest.raises(HTTPException) as error:
-        RedisRateLimiter(client).check("alice")
-    assert error.value.status_code == 503
-    assert "private" not in error.value.detail
 
 
 def test_production_email_requires_configuration():

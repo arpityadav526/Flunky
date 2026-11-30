@@ -30,12 +30,12 @@ def unauthenticated() -> HTTPException:
 
 async def authenticate(db: AsyncSession, username: str, password: str) -> User:
     key = "account:" + username.lower()
-    rate_limit.limiter.check(key, 30, 900)
+    await rate_limit.check(key, 30, 900)
     user = await db.scalar(select(User).where(User.username == username))
     if not verify_password(password, user.hashed_password if user else DUMMY_HASH) or user is None:
-        rate_limit.limiter.failure(key)
+        await rate_limit.failure(key)
         raise HTTPException(401, "Invalid credentials")
-    rate_limit.limiter.success(key)
+    await rate_limit.success(key)
     valid, replacement = passwords.verify_and_update(password, user.hashed_password)
     if replacement:
         user.hashed_password = replacement

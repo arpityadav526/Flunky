@@ -187,7 +187,7 @@ def test_migrations_upgrade_downgrade_and_legacy_data(tmp_path):
             "medium",
             "[]",
         )
-        assert connection.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0005"
+        assert connection.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0006"
     migrate("downgrade", "0001")
     migrate("upgrade", "head")
     migrate("downgrade", "base")
@@ -210,6 +210,6 @@ async def test_ready_rejects_stale_migrations(tmp_path, monkeypatch):
     with TestClient(application.app) as client:
         assert client.get("/ready").status_code == 503
         async with engine.begin() as connection:
-            await connection.execute(text("UPDATE alembic_version SET version_num='0005'"))
+            await connection.execute(text("UPDATE alembic_version SET version_num='0006'"))
         assert client.get("/ready").status_code == 200
     await engine.dispose()

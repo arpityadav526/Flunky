@@ -1,6 +1,6 @@
 # Launch readiness
 
-**November 30 follow-up:** SMTP and Redis adapters, sync locking, task version conflict handling, and the mobile advisory fix are now implemented locally. Fresh validation is in [WORK_REPORT.md](WORK_REPORT.md). The scores and runs below are historical; they do not describe the latest checkout.
+**November 30 follow-up:** SMTP and PostgreSQL-backed request protection, sync locking, task version conflict handling, and the mobile advisory fix are now implemented locally. Fresh validation is in [WORK_REPORT.md](WORK_REPORT.md). The scores and runs below are historical; they do not describe the latest checkout.
 
 **Assessment: locally verified release candidate; not yet ready for an unrestricted public launch.** Verification date: 2026-10-03, macOS Apple M3. M0–M7 implementation and local verification are recorded in [VERIFICATION.md](VERIFICATION.md). No hosted Windows run, public PyPI upload, public tap installation, Developer ID notarization or Windows signing is claimed.
 

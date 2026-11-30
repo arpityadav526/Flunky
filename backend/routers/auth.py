@@ -36,14 +36,14 @@ DB = Annotated[AsyncSession, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
-def throttle(request: Request, action: str, limit: int = 20) -> None:
+async def throttle(request: Request, action: str, limit: int = 20) -> None:
     host = request.client.host if request.client else "unknown"
-    rate_limit.limiter.check(f"{action}:{host}", limit, 60)
+    await rate_limit.check(f"{action}:{host}", limit, 60)
 
 
 @router.post("/register", response_model=UserResponse, status_code=201)
 async def register(value: UserCreate, db: DB, request: Request) -> UserResponse:
-    throttle(request, "register", 10)
+    await throttle(request, "register", 10)
     if await db.scalar(select(User).where(User.username == value.username)):
         raise HTTPException(400, "Username already taken")
     if await db.scalar(select(User).where(User.email == value.email)):
@@ -69,13 +69,13 @@ async def register(value: UserCreate, db: DB, request: Request) -> UserResponse:
 async def login(
     form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DB, request: Request
 ) -> Token:
-    throttle(request, "login")
+    await throttle(request, "login")
     return await auth.issue_session(db, await auth.authenticate(db, form.username, form.password))
 
 
 @router.post("/auth/refresh", response_model=Token)
 async def refresh(value: RefreshRequest, db: DB, request: Request) -> Token:
-    throttle(request, "refresh", 60)
+    await throttle(request, "refresh", 60)
     return await auth.refresh(db, value.refresh_token)
 
 
@@ -95,7 +95,7 @@ async def me(user: CurrentUser) -> UserResponse:
 
 @router.post("/auth/verify-email")
 async def verify_email(value: ActionRequest, db: DB, request: Request) -> dict[str, str]:
-    throttle(request, "verify")
+    await throttle(request, "verify")
     user = await auth.consume_action(db, value.token, "verify_email")
     user.email_verified = True
     await db.commit()
@@ -104,7 +104,7 @@ async def verify_email(value: ActionRequest, db: DB, request: Request) -> dict[s
 
 @router.post("/auth/resend-verification", status_code=202)
 async def resend_verification(db: DB, user: CurrentUser, request: Request) -> dict[str, str]:
-    throttle(request, "resend", 5)
+    await throttle(request, "resend", 5)
     if not user.email_verified:
         await auth.send_action(db, user, "verify_email")
     return {"status": "accepted"}
@@ -112,7 +112,7 @@ async def resend_verification(db: DB, user: CurrentUser, request: Request) -> di
 
 @router.post("/auth/password-reset", status_code=202)
 async def request_reset(value: EmailRequest, db: DB, request: Request) -> dict[str, str]:
-    throttle(request, "reset", 5)
+    await throttle(request, "reset", 5)
     if not settings.mail_delivery_enabled:
         raise HTTPException(503, "Email delivery is not configured on this server.")
     user = await db.scalar(select(User).where(User.email == value.email))
@@ -123,7 +123,7 @@ async def request_reset(value: EmailRequest, db: DB, request: Request) -> dict[s
 
 @router.post("/auth/password-reset/confirm")
 async def confirm_reset(value: ResetRequest, db: DB, request: Request) -> dict[str, str]:
-    throttle(request, "reset-confirm", 10)
+    await throttle(request, "reset-confirm", 10)
     user = await auth.consume_action(db, value.token, "reset_password")
     await auth.change_password(db, user, value.password)
     return {"status": "password_changed"}
@@ -133,7 +133,7 @@ async def confirm_reset(value: ResetRequest, db: DB, request: Request) -> dict[s
 async def change_password(
     value: PasswordChange, db: DB, user: CurrentUser, request: Request
 ) -> dict[str, str]:
-    throttle(request, "change-password", 5)
+    await throttle(request, "change-password", 5)
     if not verify_password(value.current_password, user.hashed_password):
         raise auth.unauthenticated()
     await auth.change_password(db, user, value.new_password)
@@ -144,7 +144,7 @@ async def change_password(
 async def delete_account(
     value: AccountDelete, db: DB, user: CurrentUser, request: Request
 ) -> Response:
-    throttle(request, "delete-account", 5)
+    await throttle(request, "delete-account", 5)
     if not verify_password(value.password, user.hashed_password):
         raise auth.unauthenticated()
     for model in (AuthSession, AuthAction, DeviceFlow, Task):
@@ -203,7 +203,7 @@ async def revoke_pat(token_id: str, db: DB, user: CurrentUser) -> Response:
 
 @router.post("/auth/device")
 async def start_device(db: DB, request: Request) -> dict[str, str | int]:
-    throttle(request, "device", 10)
+    await throttle(request, "device", 10)
     raw = secrets.token_urlsafe(48)
     code = secrets.token_hex(4).upper()
     db.add(
@@ -240,7 +240,7 @@ async def approve_device(
     username: Annotated[str, Form(max_length=50)],
     password: Annotated[str, Form(max_length=1024)],
 ) -> HTMLResponse:
-    throttle(request, "device-approve", 10)
+    await throttle(request, "device-approve", 10)
     user = await auth.authenticate(db, username, password)
     flow = await db.scalar(select(DeviceFlow).where(DeviceFlow.user_code == code.upper()))
     if (
@@ -260,7 +260,7 @@ async def approve_device(
 
 @router.post("/auth/device/token", response_model=Token)
 async def poll_device(value: DevicePoll, db: DB, request: Request) -> Token:
-    throttle(request, "device-poll", 30)
+    await throttle(request, "device-poll", 30)
     flow = await db.get(DeviceFlow, digest(value.device_code))
     if flow is None or flow.consumed or aware(flow.expires_at) <= utcnow():
         raise HTTPException(400, "expired_token")
