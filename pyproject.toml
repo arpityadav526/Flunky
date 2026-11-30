@@ -9,7 +9,7 @@ description = "Developer tasks and project scaffolding from your terminal"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   "typer>=0.27,<0.28",
   "rich>=14,<15",
@@ -39,7 +39,11 @@ dependencies = [
   "dateparser>=1.2,<2",
   "orjson>=3.10,<4",
   "packaging>=25",
-  "filelock>=3.16,<4",
+  # Minimum patched versions of security-sensitive transitive dependencies.
+  "certifi>=2026.10.18",
+  "dnspython>=2.9.2,<3",
+  "opentelemetry-api>=1.45.2,<2",
+  "filelock>=4.2.1,<5",
 ]
 
 [project.optional-dependencies]
@@ -56,6 +60,7 @@ dev = [
     "ruff>=0.15",
     "mypy>=1.15",
     "pre-commit>=4",
+    "virtualenv>=21.14.10,<22",
     "build>=1",
     "pip-audit>=2",
     "vulture>=2",
@@ -93,7 +98,7 @@ show_missing = true
 fail_under = 90
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 strict = true
 files = ["cli", "backend"]
 

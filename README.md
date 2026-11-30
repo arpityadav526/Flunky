@@ -10,7 +10,7 @@ Flunky provides a Typer/Rich CLI, an optional Textual task board, a FastAPI back
 
 ## Install from this checkout
 
-Requirements: Python 3.10–3.13 and [uv](https://docs.astral.sh/uv/). Run these commands from the repository root:
+Requirements: Python 3.11–3.13 and [uv](https://docs.astral.sh/uv/). Run these commands from the repository root:
 
 ```sh
 uv sync --locked --extra dev --extra test

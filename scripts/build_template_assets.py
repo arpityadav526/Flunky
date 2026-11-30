@@ -570,10 +570,12 @@ description: {{ project_name }} application
 publish_to: none
 version: 0.1.0+1
 environment:
-  sdk: '>=3.6.0 <4.0.0'
+  sdk: '>=3.12.0 <4.0.0'
+  flutter: '>=3.47.0'
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: ^1.0.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -581,7 +583,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 """,
-        "lib/main.dart": """import 'package:flutter/material.dart';
+        "lib/main.dart": """import 'package:material_ui/material_ui.dart';
 void main() => runApp(const StarterApp());
 class StarterApp extends StatelessWidget {
   const StarterApp({super.key});

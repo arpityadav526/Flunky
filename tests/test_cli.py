@@ -33,7 +33,14 @@ def isolated_cli(tmp_path, monkeypatch):
     monkeypatch.setattr(
         main,
         "console",
-        Console(force_terminal=False, color_system=None, width=100, theme=custom_theme),
+        Console(
+            force_terminal=False,
+            color_system=None,
+            width=100,
+            theme=custom_theme,
+            legacy_windows=False,
+            safe_box=False,
+        ),
     )
 
 

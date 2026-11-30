@@ -1,6 +1,6 @@
 # Contributing
 
-Use Python 3.10–3.13 and uv. Run `uv sync --locked --extra dev --extra test`. Keep changes focused and use conventional commits (`fix:`, `feat:`, `docs:`, `chore:`).
+Use Python 3.11–3.13 and uv. Run `uv sync --locked --extra dev --extra test`. Keep changes focused and use conventional commits (`fix:`, `feat:`, `docs:`, `chore:`).
 
 Before a PR, run ruff lint/format on cli, backend, tests and scripts; `uv run mypy`; and `uv run python -m pytest --cov --cov-fail-under=90`. Use temporary databases/config directories; never test against another person's credentials or database. Backend schema changes need an Alembic migration with upgrade/downgrade coverage.
 

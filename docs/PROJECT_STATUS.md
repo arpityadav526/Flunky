@@ -1,6 +1,6 @@
 # Flunky: current project status
 
-Reviewed November 30, 2026. Version 0.1.0.
+Reviewed November 30, 2026. Version 0.1.0. Current runtime requirement: Python 3.11 or newer.
 
 Flunky is a working terminal tool with two main jobs:
 

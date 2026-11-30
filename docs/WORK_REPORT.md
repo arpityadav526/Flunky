@@ -33,3 +33,12 @@ Version-aware clients get stale-read protection; legacy API callers can omit exp
 Publishing, signing, native validation, hosted platform CI, real SMTP/database limiter integration, and production rollout still depend on external services/infrastructure. Docker engine is unavailable here; its configuration parsed successfully, but containers/Kubernetes were not started.
 
 Production rollout, database migration, and live SMTP/database limiter verification remain separate deployment steps. A responding health endpoint alone does not verify those steps.
+
+## CI repair follow-up
+
+- Windows failures were three terminal snapshots: Rich selected legacy borders instead of the recorded modern borders. Snapshot tests now explicitly select modern capabilities; normal Windows rendering remains adaptive.
+- Updated certifi, dnspython, filelock, opentelemetry-api, and virtualenv to patched releases and recorded minimum safe versions. Fresh locked dev environment audit reports no known vulnerabilities; evidence: `verification/python-audit.json`.
+- Minimum Flunky Python version is now 3.11 because patched dependencies require it; Python 3.10 reached upstream end of life on October 1, 2026. Installation guides and the CI matrix match this requirement. Generated Python starters retain their separate requirements.
+- Flutter starter imports standalone `material_ui` and declares the matching SDK minimums. Analyzer warnings are not suppressed.
+- Blueprint jobs no longer cancel sibling stacks after a single failure. Branch CI concurrency cancels superseded runs.
+- Local validation: 663 passed, five PostgreSQL-only cases skipped, three snapshots, 93.09% coverage; Ruff/mypy, strict docs build, and 1,280 Flutter generation combinations passed. Windows execution and actual Flutter analyze/widget tests are verified by hosted CI rather than claimed as local checks.

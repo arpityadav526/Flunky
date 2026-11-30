@@ -72,7 +72,7 @@ not start a generated website, mobile app or other project.
 
 2. PREREQUISITES AND INSTALLATION
 --------------------------------
-Use Python 3.10-3.13 and uv. This checkout was tested on those four Python
+Use Python 3.11-3.13 and uv. This checkout supports those three Python
 versions on Apple Silicon. Check what is installed:
 
   python3 --version

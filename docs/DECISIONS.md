@@ -41,3 +41,5 @@
 - Repository cleanup: Keep user data, editor settings and existing environments; remove regenerable build/test output, the byte-identical status.txt duplicate and the unused legacy backend logger shim; consolidate the TXT guide and historical tree under docs/.
 
 - November 30 follow-up: use the existing PostgreSQL database for shared rate limits instead of a separate Redis service. Limiter transactions commit independently of authentication and lock hashed key rows; expired records are removed incrementally. Revision 0006 creates the limiter table. SQLite development retains process-local limits.
+
+- CI repair: raise the Flunky runtime minimum to Python 3.11 because patched filelock and dnspython releases no longer support Python 3.10 (which reached upstream end of life on October 1, 2026). Keep generated Python project requirements independent. Normalize snapshot console capabilities rather than changing real Windows terminal rendering. Migrate Flutter starters to standalone material_ui without suppressing analyzer diagnostics.
