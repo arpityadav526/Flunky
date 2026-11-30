@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import closing
 from pathlib import Path
 
 import httpx
@@ -232,7 +233,7 @@ def main():
             try:
                 user_code = None
                 for _ in range(100):
-                    with sqlite3.connect(work / "server.db") as db:
+                    with closing(sqlite3.connect(work / "server.db")) as db:
                         row = db.execute(
                             "SELECT user_code FROM device_flows ORDER BY rowid DESC LIMIT 1"
                         ).fetchone()
