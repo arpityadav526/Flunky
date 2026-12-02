@@ -63,8 +63,8 @@ def atomic_write(path: Path, content: bytes, mode: int = 0o600) -> None:
     fd, name = tempfile.mkstemp(prefix=".flunky-", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as file:
-            os.fchmod(file.fileno(), mode)
             file.write(content)
+        os.chmod(name, mode)
         os.replace(name, path)
     finally:
         Path(name).unlink(missing_ok=True)
@@ -80,7 +80,8 @@ def checked_changes(project: Path, changes: Any) -> list[tuple[Path, bytes, byte
         relative = Path(name)
         if (
             not relative.parts
-            or relative.is_absolute()
+            or bool(relative.anchor)
+            or any(character in name for character in ("\\", ":"))
             or any(
                 part.startswith(".") or part.casefold() in {"venv", "node_modules"}
                 for part in relative.parts
@@ -89,7 +90,7 @@ def checked_changes(project: Path, changes: Any) -> list[tuple[Path, bytes, byte
         ):
             raise ValueError(f"Unsupported file in edit preview: {name}")
         path = project / relative
-        if path.resolve() != path or path in seen:
+        if not path.is_relative_to(project) or path.resolve() != path or path in seen:
             raise ValueError(f"Preview rejected a linked or repeated path: {name}")
         seen.add(path)
         info = path.stat()
