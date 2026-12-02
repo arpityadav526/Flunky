@@ -57,6 +57,34 @@ jobs:
       - run: uv run python -m pytest tests/test_voice.py tests/test_ai_assistant.py tests/test_desktop_voice.py -q
       - if: runner.os == 'macOS'
         run: swiftc -typecheck desktop/macos/FlunkyVoice.swift
+  windows-install:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.9.21"
+          python-version: '3.13'
+      - name: Install Flunky and voice dependencies
+        shell: powershell
+        run: .\scripts\install_windows.ps1 -Voice
+      - name: Check installed commands and Start menu shortcut
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path ((uv tool dir --bin).Trim()) 'flunky.exe'
+          & $exe --version
+          if ($LASTEXITCODE -ne 0) { throw 'Version check failed.' }
+          & $exe project inspect .
+          if ($LASTEXITCODE -ne 0) { throw 'Project inspection failed.' }
+          & $exe project brief .
+          if ($LASTEXITCODE -ne 0) { throw 'Project brief failed.' }
+          & $exe ai voice --help
+          if ($LASTEXITCODE -ne 0) { throw 'Voice CLI failed.' }
+          $shortcutFile = Join-Path ([Environment]::GetFolderPath('Programs')) 'Flunky.lnk'
+          if (-not (Test-Path -LiteralPath $shortcutFile)) { throw 'Start menu shortcut missing.' }
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutFile)
+          if (-not $shortcut.Arguments.Contains($exe)) { throw 'Shortcut points to the wrong executable.' }
   postgres-limits:
     runs-on: ubuntu-latest
     services:

@@ -8,6 +8,47 @@ Flunky provides a Typer/Rich CLI, an optional Textual task board, a FastAPI back
 
 ![Flunky CLI demo](docs/demos/cli.gif)
 
+## Get an existing project running
+
+Open a terminal in a Python or Node.js project and run:
+
+```sh
+flunky project inspect .
+flunky project run start . --dry-run
+flunky project run start .
+flunky project run test .
+```
+
+Inspection shows the detected stack, package manager, likely commands, and setup
+gaps. It reads project manifests and leaves your files alone. For a project with
+both Node and Python, pass `--stack node` or `--stack python`. To check a running
+service from another terminal, use `flunky project check http://127.0.0.1:3000/`.
+
+Use `flunky project brief .` to get a short setup brief you can paste into your
+preferred AI assistant. It includes detected commands and setup notes and leaves
+out environment variable values. These commands work without a Flunky account.
+
+## Install on Windows
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) if you don't already have it:
+
+```powershell
+winget install --id astral-sh.uv --exact
+```
+
+Open a new PowerShell window, then install Flunky from GitHub:
+
+```powershell
+uv tool install --python 3.13 "flunky @ https://github.com/arpityadav526/Flunky/archive/refs/heads/main.zip"
+uv tool update-shell
+```
+
+Reopen PowerShell and run `flunky --version`. uv manages Python and installs
+Flunky for your user. For a Start menu shortcut, use the
+[Windows installer instructions](docs/WINDOWS.md). Windows supports the CLI,
+terminal task board, project commands, and optional terminal voice input. The
+menu-bar voice app and global shortcut are macOS features.
+
 ## Install from this checkout
 
 Requirements: Python 3.11–3.13 and [uv](https://docs.astral.sh/uv/). Run these commands from the repository root:

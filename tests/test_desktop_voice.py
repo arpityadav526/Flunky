@@ -1,7 +1,6 @@
 """Desktop bridge contracts without spending model credits or starting an agent."""
 
 import json
-import signal
 import subprocess
 from pathlib import Path
 from unittest.mock import Mock
@@ -85,10 +84,10 @@ def test_timeout_stops_process_group(task_request, monkeypatch):
     process.communicate.side_effect = subprocess.TimeoutExpired("codex", 600)
     monkeypatch.setattr(desktop.subprocess, "Popen", Mock(return_value=process))
     kill = Mock()
-    monkeypatch.setattr(desktop.os, "killpg", kill, raising=False)
+    monkeypatch.setattr(desktop, "signal_process", kill)
     with pytest.raises(ValueError, match="stopped or timed out"):
         desktop.execute(task_request)
-    kill.assert_called_with(123, signal.SIGTERM)
+    kill.assert_called_with(process)
     process.wait.assert_called_once_with(timeout=5)
 
 
@@ -105,7 +104,7 @@ def test_invalid_action_and_json_error(monkeypatch, capsys):
 def test_preview_does_not_apply_until_approved_and_logs_filenames(task_request):
     folder = Path(task_request["folder"])
     source = folder / "code.py"
-    source.write_text("answer = 1\n", encoding="utf-8")
+    source.write_bytes(b"answer = 1\n")
     token = "a" * 32
     response = {
         "summary": "Update answer",
@@ -189,7 +188,7 @@ def test_churnguard_supervisor_checks_both_services_and_stops_them(tmp_path, mon
     check = Mock(return_value={"responding": True})
     monkeypatch.setattr(launch, "check_url", check)
     terminate = Mock()
-    monkeypatch.setattr(launch.os, "killpg", terminate, raising=False)
+    monkeypatch.setattr(launch, "signal_process", terminate)
 
     def stop_after_ready(_seconds):
         assert json.loads(status.read_text())["state"] == "ready"
@@ -203,8 +202,5 @@ def test_churnguard_supervisor_checks_both_services_and_stops_them(tmp_path, mon
     }
     assert "127.0.0.1" in spawn.call_args_list[0].args[0]
     assert spawn.call_args_list[1].kwargs["env"]["BASE_URL"] == "http://127.0.0.1:3001"
-    assert {call.args for call in terminate.call_args_list} == {
-        (11, signal.SIGTERM),
-        (12, signal.SIGTERM),
-    }
+    assert [call.args[0] for call in terminate.call_args_list] == [api, dashboard]
     assert not status.exists() and not stop.exists()

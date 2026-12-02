@@ -30,6 +30,7 @@ from cli.config import (
     load_token,
     save_token,
 )
+from cli.project_workflow import app as project_app
 from cli.services.projects import (
     add_project,
     list_projects,
@@ -54,6 +55,7 @@ app.add_typer(projects_app, name="projects")
 register_blueprints(app)
 
 app.add_typer(ai_app, name="ai")
+app.add_typer(project_app, name="project")
 
 
 @app.command()

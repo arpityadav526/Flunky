@@ -14,6 +14,7 @@ from typing import Any
 from filelock import FileLock
 
 from cli.ai.desktop_edits import atomic_write, state_dir
+from cli.ai.process_control import signal_process
 from cli.ai.runner import check_url
 
 
@@ -175,15 +176,12 @@ def supervise(project: Path, directory: Path, python: str) -> None:
     finally:
         for child in children:
             if child.poll() is None:
-                try:
-                    os.killpg(child.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
+                signal_process(child)
         for child in children:
             try:
                 child.wait(timeout=3)
             except subprocess.TimeoutExpired:
-                os.killpg(child.pid, signal.SIGKILL)
+                signal_process(child, force=True)
                 child.wait()
         status.unlink(missing_ok=True)
         stop.unlink(missing_ok=True)

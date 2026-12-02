@@ -1,7 +1,6 @@
 """Private JSON bridge for the macOS voice app. No shell command interpolation."""
 
 import json
-import os
 import signal
 import subprocess
 import sys
@@ -10,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from cli.ai import desktop_edits, desktop_history, desktop_launch
+from cli.ai.process_control import signal_process
 from cli.ai.runner import find_codex, inspect_project
 from cli.ai.voice import SpeechModel, load_model, transcribe
 
@@ -154,18 +154,18 @@ def execute(request: dict[str, Any]) -> dict[str, Any]:
         )
 
         def stop(signum: int, frame: Any) -> None:
-            os.killpg(process.pid, signal.SIGTERM)
+            signal_process(process)
             raise InterruptedError("Task cancelled. Existing edits are not undone.")
 
         previous = signal.signal(signal.SIGTERM, stop)
         try:
             process.communicate(prompt, timeout=600)
         except (subprocess.TimeoutExpired, InterruptedError, KeyboardInterrupt):
-            os.killpg(process.pid, signal.SIGTERM)
+            signal_process(process)
             try:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
+                signal_process(process, force=True)
                 process.wait()
             raise ValueError("Task stopped or timed out. Existing edits are not undone.") from None
         finally:

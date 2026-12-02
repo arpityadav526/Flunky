@@ -13,6 +13,7 @@ nav:
   - Production setup: PRODUCTION_SETUP.md
   - Commands: COMMANDS.md
   - Flunky Voice: ASSISTANT.md
+  - Windows install: WINDOWS.md
   - Blueprints: BLUEPRINTS.md
   - Backend: BACKEND.md
   - Releases: RELEASING.md

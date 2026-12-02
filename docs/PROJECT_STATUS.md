@@ -18,6 +18,14 @@ Flunky is a working terminal tool with two main jobs:
 
 See [the work report](WORK_REPORT.md) for validation and [production setup](PRODUCTION_SETUP.md) for configuration/migration instructions.
 
+## Project onboarding and Windows
+
+`flunky project inspect` detects commands and setup gaps for Python and Node.js
+repos. `project run` previews or runs trusted local scripts, `project check` probes
+local HTTP endpoints, and `project brief` makes an AI handoff you can paste into
+your preferred assistant. The [Windows guide](WINDOWS.md) covers installation,
+the Start menu shortcut, and optional terminal voice.
+
 ## What you still need to arrange
 
 SMTP credentials and a verified sender, deployment/database migration, and public-release/signing account setup. Native device/installer testing and hosted platform CI still need to run before a public release. Generic auth/library template limitations remain documented in the blueprint guide. There is no billing system. A terminal prototype now delegates project setup to your installed Codex CLI; see [the assistant testing guide](ASSISTANT.md). Optional local voice input now supports recording, transcript review, and sending to Codex. The macOS menu-bar app supports shortcut activation, local transcription, edit previews and approval, project vocabulary and language selection, activity history, and a health-checked ChurnGuard launcher.

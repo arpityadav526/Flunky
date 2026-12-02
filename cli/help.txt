@@ -47,6 +47,7 @@
 │ projects    Commands for project shortcuts                                   │
 │ structure   Apply project standards. Example: flunky structure apply . --yes │
 │ ai          Experimental assistant: get a local project running.             │
+│ project     Inspect, start, and test an existing project.                    │
 │ config      Settings and profiles. Example: flunky config list.              │
 │ completion  Shell completion. Example: flunky completion install zsh.        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
