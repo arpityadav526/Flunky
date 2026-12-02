@@ -73,6 +73,12 @@ release = [
     "cyclonedx-bom>=7,<8",
     "pyinstaller>=6,<7",
 ]
+voice = [
+    # faster-whisper 1.2.x still uses metadata_errors, removed in PyAV 19.
+    "av>=18.1,<19",
+    "faster-whisper>=1.2,<2",
+    "sounddevice>=0.5,<1",
+]
 
 [project.scripts]
 flunky = "cli.entry:main"

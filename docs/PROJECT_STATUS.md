@@ -20,7 +20,7 @@ See [the work report](WORK_REPORT.md) for validation and [production setup](PROD
 
 ## What you still need to arrange
 
-SMTP credentials and a verified sender, deployment/database migration, and public-release/signing account setup. Native device/installer testing and hosted platform CI still need to run before a public release. Generic auth/library template limitations remain documented in the blueprint guide. There is no AI agent or billing system.
+SMTP credentials and a verified sender, deployment/database migration, and public-release/signing account setup. Native device/installer testing and hosted platform CI still need to run before a public release. Generic auth/library template limitations remain documented in the blueprint guide. There is no billing system. A terminal prototype now delegates project setup to your installed Codex CLI; see [the assistant testing guide](ASSISTANT.md). Optional local voice input now supports recording, transcript review, and sending to Codex. The macOS menu-bar app supports shortcut activation, local transcription, edit previews and approval, project vocabulary and language selection, activity history, and a health-checked ChurnGuard launcher.
 
 ## Repository layout
 

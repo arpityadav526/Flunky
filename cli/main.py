@@ -53,7 +53,7 @@ app.add_typer(task_app, name="task")
 app.add_typer(projects_app, name="projects")
 register_blueprints(app)
 
-app.add_typer(ai_app, name="ai", hidden=True)
+app.add_typer(ai_app, name="ai")
 
 
 @app.command()

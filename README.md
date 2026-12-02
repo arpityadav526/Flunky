@@ -140,7 +140,7 @@ Flunky/
 │   ├── templates/               Bundled, versioned template layers
 │   │   ├── _base/               Standards shared by generated projects
 │   │   └── <stack>/             manifest.json and named *.j2 source files
-│   └── ai/                      Reserved provider interface; no agent
+│   └── ai/                      Experimental Codex project-launch assistant
 ├── backend/                     FastAPI application and database models
 │   ├── core/                    Configuration, security, mail and logging
 │   ├── routers/                 HTTP endpoints
@@ -208,10 +208,38 @@ uv build
 
 The exhaustive blueprint check generates 12,800 combinations. Installed-wheel command verification is available through `scripts/verify_cli_surface.py --cli PATH_TO_FLUNKY`. Run Python scripts as modules from the repository root, for example `uv run python -m scripts.verify_cli_surface --cli .install-check/bin/flunky` after creating that test installation.
 
+## Flunky Voice on macOS
+
+Flunky Voice is a menu-bar assistant for a selected project. Press **Control+A,
+then S** to start or stop recording, review the transcript, and send it to
+your signed-in Codex. Speech recognition runs locally. The app reads results aloud
+and lets you select a macOS speaking voice.
+
+- **Review before applying.** Request an edit preview to see a diff and explicitly
+  apply or discard the edits. Flunky rejects the preview if the source has changed.
+- **Start ChurnGuard.** Say “Start ChurnGuard” and confirm. Flunky starts the local
+  API and dashboard, checks both, and offers a button to open the dashboard.
+- **Recognition settings.** Choose English, Hindi, or automatic detection, and
+  save a project vocabulary so names and technical terms are easier to recognize.
+- **Activity history.** See sent requests, applied filenames, and service activity.
+  Flunky stores this activity on your Mac.
+
+Build and install from the checkout with a signed-in Codex CLI and Xcode Command
+Line Tools:
+
+```sh
+uv run python scripts/install_voice_desktop.py --project "/path/to/project" --login --desktop-shortcut
+```
+
+The Codex command sandbox scopes reads to the selected project and basic runtime
+files. Desktop Codex requests stay read-only and command internet access stays
+off. Use the built-in ChurnGuard launcher when you need to run both local servers.
+See the [assistant guide](docs/ASSISTANT.md) for setup, access details, and CLI use.
+
 ## Status and release gates
 
 Recorded M7 verification: 625 tests passed on macOS Python 3.10–3.13, 92.50% coverage, 109 real installed-CLI invocations, and 14.4 ms mean warm help startup on Apple M3. PostgreSQL/Docker and a local arm64 standalone build were also exercised. See [verification evidence](docs/VERIFICATION.md) for the scope of each run and subsequent cleanup checks.
 
-Public launch still needs hosted Windows/Linux/Intel CLI validation, publishing and signing setup, production SMTP configuration and database migration, and hosted validation of the updated mobile template. The current local mobile audit reports zero advisories. Native packaging and some library-specific work remain project responsibilities. There is no billing or AI agent. The [launch report](docs/LAUNCH_READINESS.md) documents the limitations rather than claiming those gates have passed.
+Public launch still needs hosted Windows/Linux/Intel CLI validation, publishing and signing setup, production SMTP configuration and database migration, and hosted validation of the updated mobile template. The current local mobile audit reports zero advisories. Native packaging and some library-specific work remain project responsibilities. There is no billing system. The macOS Codex voice assistant is available in the source checkout. The [launch report](docs/LAUNCH_READINESS.md) documents the limitations rather than claiming those gates have passed.
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Release procedure](docs/RELEASING.md) · [MIT license](LICENSE)

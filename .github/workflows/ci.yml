@@ -41,6 +41,22 @@ jobs:
           "$CLI" --version
           "$PY" scripts/check_startup.py
           "$PY" -m scripts.verify_cli_surface --cli "$CLI"
+  voice:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.9.21"
+          python-version: '3.13'
+      - run: uv sync --locked --extra voice --extra test
+      - run: uv run python -m pytest tests/test_voice.py tests/test_ai_assistant.py tests/test_desktop_voice.py -q
+      - if: runner.os == 'macOS'
+        run: swiftc -typecheck desktop/macos/FlunkyVoice.swift
   postgres-limits:
     runs-on: ubuntu-latest
     services:
