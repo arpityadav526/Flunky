@@ -11,10 +11,11 @@ from pathlib import Path
 from typing import Any
 
 import typer
+from dotenv.parser import parse_stream
 
 from cli import ui
 from cli.ai.runner import check_url, inspect_project
-from cli.ui.commands import FlunkyGroup
+from cli.ui.commands import FlunkyGroup, ReportedExit
 
 app = typer.Typer(cls=FlunkyGroup, help="Inspect, start, and test an existing project.")
 NODE_LOCKS = {
@@ -234,6 +235,60 @@ def run_command(
         raise typer.BadParameter(str(exc)) from exc
     except KeyboardInterrupt:
         raise typer.Exit(130) from None
+
+
+def dotenv_keys(path: Path) -> set[str]:
+    """Read assignment names without evaluating or returning values."""
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"{path.name} must be a regular file, not a symlink.")
+    keys = set()
+    with path.open(encoding="utf-8-sig") as stream:
+        for binding in parse_stream(stream):
+            if binding.error or (
+                binding.key is not None and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", binding.key)
+            ):
+                raise ValueError(
+                    f"{path.name}:{binding.original.line}: invalid environment declaration."
+                )
+            if binding.key is not None and binding.value is not None:
+                keys.add(binding.key)
+    return keys
+
+
+@app.command("env")
+def env_command(folder: Path = typer.Argument(Path("."))) -> None:
+    """Compare .env.example and .env without displaying values or changing files."""
+    try:
+        if not folder.is_dir():
+            raise ValueError("Choose an existing project folder.")
+        example = folder / ".env.example"
+        if not example.exists() and not example.is_symlink():
+            raise ValueError(
+                "No .env.example in this folder. Choose a project with an example file."
+            )
+        env = folder / ".env"
+        expected = dotenv_keys(example)
+        env_exists = env.exists() or env.is_symlink()
+        configured = dotenv_keys(env) if env_exists else set()
+    except (UnicodeError, OSError):
+        raise typer.BadParameter("Could not read the environment files as UTF-8.") from None
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from None
+
+    missing = sorted(expected - configured)
+    extra = sorted(configured - expected)
+    lines = []
+    if not env_exists:
+        lines.append("No .env file in this folder.")
+    if missing:
+        lines.append(f"Missing from .env: {', '.join(missing)}")
+    else:
+        lines.append("No example keys are missing.")
+    if extra:
+        lines.append(f"Only in .env: {', '.join(extra)}")
+    ui.output({"env_exists": env_exists, "missing": missing, "extra": extra}, "\n".join(lines))
+    if missing:
+        raise ReportedExit(1)
 
 
 @app.command("check")

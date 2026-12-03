@@ -690,6 +690,7 @@ Global flags (before or after a command): --json --quiet --no-color --yes --debu
 │ inspect  Show project stacks, likely commands, and missing setup without running anything.       │
 │ brief    Print a brief you can paste into your preferred AI assistant.                           │
 │ run      Start or test a trusted repository using its own local tools.                           │
+│ env      Compare .env.example and .env without displaying values or changing files.              │
 │ check    Check if a local HTTP endpoint responds.                                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -745,6 +746,22 @@ Global flags (before or after a command): --json --quiet --no-color --yes --debu
 │ --dry-run    --no-dry-run           Show the exact command without running it.                   │
 │                                     [default: no-dry-run]                                        │
 │ --help                              Show this message and exit.                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## flunky project env
+
+```text
+
+ Usage: flunky project env [OPTIONS] [folder]
+
+ Compare .env.example and .env without displaying values or changing files.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│   folder      <path>  [default: .]                                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 

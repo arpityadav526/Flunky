@@ -28,6 +28,12 @@ Use `flunky project brief .` to get a short setup brief you can paste into your
 preferred AI assistant. It includes detected commands and setup notes and leaves
 out environment variable values. These commands work without a Flunky account.
 
+Before starting a project, run `flunky project env .` to compare the folder's
+`.env.example` and `.env`. It reports missing and extra assignment names, never
+prints values, and never changes files. Missing keys exit with status 1. Empty
+assignments count as present; this checks names, not whether settings are valid.
+Use `flunky --json project env .` in scripts.
+
 ## Install on Windows
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) if you don't already have it:

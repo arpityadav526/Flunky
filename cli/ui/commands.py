@@ -9,6 +9,10 @@ from cli import ui
 FLAGS = {"--json", "--quiet", "--yes", "--debug", "--no-color"}
 
 
+class ReportedExit(Exit):
+    """Exit after emitting a structured result rather than a generic error."""
+
+
 class FlunkyGroup(TyperGroup):
     def parse_args(self, ctx: Context, args: list[str]) -> list[str]:
         if ctx.parent is None:
@@ -31,6 +35,8 @@ class FlunkyGroup(TyperGroup):
             return super().invoke(ctx)
         try:
             return super().invoke(ctx)
+        except ReportedExit:
+            raise
         except Exit as exc:
             if exc.exit_code:
                 if ui.state.quiet and not ui.state.json:

@@ -80,3 +80,60 @@ def test_project_check_reports_failed_endpoint(monkeypatch):
     result = runner.invoke(app, ["project", "check", "http://127.0.0.1"])
     assert result.exit_code == 1
     assert "failed the check" in result.stdout
+
+
+def test_project_env_reports_names_only_and_does_not_change_files(tmp_path, monkeypatch):
+    example = "export SERVICE_TOKEN=placeholder\nHOST=\nMISSING=\n"
+    local = 'SERVICE_TOKEN="sensitive\nMULTILINE=secret"\nHOST=\nLOCAL_ONLY=private\n'
+    (tmp_path / ".env.example").write_text(example, encoding="utf-8")
+    (tmp_path / ".env").write_text(local, encoding="utf-8")
+    run = Mock(side_effect=AssertionError("executed a script"))
+    monkeypatch.setattr(subprocess, "run", run)
+    result = runner.invoke(app, ["--json", "project", "env", str(tmp_path)])
+    assert result.exit_code == 1
+    assert json.loads(result.stdout) == {
+        "env_exists": True,
+        "missing": ["MISSING"],
+        "extra": ["LOCAL_ONLY"],
+    }
+    assert "sensitive" not in result.output and "private" not in result.output
+    assert (tmp_path / ".env").read_text(encoding="utf-8") == local
+    assert (tmp_path / ".env.example").read_text(encoding="utf-8") == example
+    run.assert_not_called()
+
+
+def test_project_env_handles_absent_file_and_complete_setup(tmp_path):
+    (tmp_path / ".env.example").write_text("API_KEY=\n", encoding="utf-8")
+    args = ["project", "env", str(tmp_path)]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 1
+    assert "No .env file" in result.output and "Missing from .env: API_KEY" in result.output
+    assert not (tmp_path / ".env").exists()
+    (tmp_path / ".env").write_text("API_KEY=\nEXTRA=1\n", encoding="utf-8")
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0
+    assert "Only in .env: EXTRA" in result.output
+
+
+def test_project_env_requires_a_valid_example_without_echoing_invalid_values(tmp_path):
+    args = ["--no-color", "project", "env", str(tmp_path)]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 1
+    assert "No .env.example" in result.output
+    (tmp_path / ".env.example").write_text("API_KEY=\n", encoding="utf-8")
+    (tmp_path / ".env").write_text('API_KEY="do-not-echo\n', encoding="utf-8")
+    result = runner.invoke(app, args)
+    assert result.exit_code == 1
+    assert "invalid environment declaration" in result.output
+    assert "do-not-echo" not in result.output
+
+
+def test_project_env_refuses_symlink(tmp_path):
+    (tmp_path / ".env.example").write_text("API_KEY=\n", encoding="utf-8")
+    try:
+        (tmp_path / ".env").symlink_to(tmp_path / "absent")
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks unavailable")
+    result = runner.invoke(app, ["project", "env", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "not a symlink" in result.output
