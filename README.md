@@ -24,6 +24,12 @@ gaps. It reads project manifests and leaves your files alone. For a project with
 both Node and Python, pass `--stack node` or `--stack python`. To check a running
 service from another terminal, use `flunky project check http://127.0.0.1:3000/`.
 
+For Node projects, inspection also lists scripts declared in `package.json`,
+such as `npm run build` and `npm run preview`, even when no start or test script
+is defined. It reports names and command previews without showing script bodies
+or running them. With `--json`, the inventory is available as `node_scripts`;
+a preview is null when the package manager is unclear or the name needs shell-specific quoting.
+
 Use `flunky project brief .` to get a short setup brief you can paste into your
 preferred AI assistant. It includes detected commands and setup notes and leaves
 out environment variable values. These commands work without a Flunky account.

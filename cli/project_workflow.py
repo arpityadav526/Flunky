@@ -56,11 +56,24 @@ def plan(folder: Path) -> dict[str, Any]:
     manifests = context["manifests"]
     suggestions: list[dict[str, Any]] = []
     notes = []
+    node_scripts: list[dict[str, str | None]] | None = None
     if "package.json" in manifests:
         manager = node_manager(root)
         scripts = manifests["package.json"]["scripts"]
         if not isinstance(scripts, dict):
             raise ValueError("package.json scripts must be an object.")
+        node_scripts = [
+            {
+                "name": name,
+                "display": (
+                    f"{manager} run {name}"
+                    if manager and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.:/@-]*", name)
+                    else None
+                ),
+            }
+            for name, body in sorted(scripts.items())
+            if name and isinstance(body, str) and body.strip()
+        ]
         if manager is None:
             notes.append(
                 "Choose a package manager in package.json or resolve the conflicting lockfiles."
@@ -138,6 +151,7 @@ def plan(folder: Path) -> dict[str, Any]:
         "stacks": context["stacks"],
         "commands": suggestions,
         "notes": notes,
+        **({"node_scripts": node_scripts} if node_scripts is not None else {}),
     }
 
 
@@ -154,6 +168,9 @@ def inspect_command(folder: Path = typer.Argument(Path("."))) -> None:
         lines.append(
             f"{command['action'].title()} [{command['stack']}]: {command['display']}{status}"
         )
+    if scripts := result.get("node_scripts"):
+        lines.append("Declared Node scripts (not run):")
+        lines.extend(f"  {script['display'] or ascii(script['name'])}" for script in scripts)
     lines.extend(result["notes"])
     ui.output(result, "\n".join(lines))
 

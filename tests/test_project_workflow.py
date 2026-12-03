@@ -80,3 +80,66 @@ def test_project_check_reports_failed_endpoint(monkeypatch):
     result = runner.invoke(app, ["project", "check", "http://127.0.0.1"])
     assert result.exit_code == 1
     assert "failed the check" in result.stdout
+
+
+def test_inspect_lists_vite_scripts_without_inventing_dev(tmp_path, monkeypatch):
+    manifest = {
+        "devDependencies": {"vite": "*"},
+        "scripts": {"preview": "vite preview", "build": "vite build"},
+    }
+    (tmp_path / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+    run = Mock(side_effect=AssertionError("executed a project script"))
+    monkeypatch.setattr(subprocess, "run", run)
+    args = ["project", "inspect", str(tmp_path)]
+    result = runner.invoke(app, ["--json", *args])
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["commands"] == []
+    assert payload["node_scripts"] == [
+        {"name": "build", "display": "npm run build"},
+        {"name": "preview", "display": "npm run preview"},
+    ]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0
+    assert "npm run build" in result.stdout and "npm run preview" in result.stdout
+    assert "npm run dev" not in result.stdout
+    assert "vite build" not in result.stdout and "vite preview" not in result.stdout
+    run.assert_not_called()
+
+
+def test_script_inventory_uses_selected_manager_and_preserves_shortcuts(project, monkeypatch):
+    monkeypatch.setattr("cli.project_workflow.shutil.which", lambda name: name)
+    result = runner.invoke(app, ["--json", "project", "inspect", str(project)])
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["node_scripts"] == [
+        {"name": "dev", "display": "pnpm run dev"},
+        {"name": "test", "display": "pnpm run test"},
+    ]
+    assert payload["commands"] == [
+        {
+            "action": action,
+            "stack": "node",
+            "argv": ["pnpm", "run", script],
+            "display": f"pnpm run {script}",
+            "ready": True,
+        }
+        for action, script in (("start", "dev"), ("test", "test"))
+    ]
+
+
+def test_script_inventory_omits_unsafe_previews_and_empty_commands(tmp_path):
+    (tmp_path / "package.json").write_text(
+        json.dumps({"scripts": {"lint:fix": "eslint .", "build; unusual": "x", "empty": " "}}),
+        encoding="utf-8",
+    )
+    assert plan(tmp_path)["node_scripts"] == [
+        {"name": "build; unusual", "display": None},
+        {"name": "lint:fix", "display": "npm run lint:fix"},
+    ]
+    (tmp_path / "pnpm-lock.yaml").touch()
+    (tmp_path / "yarn.lock").touch()
+    assert plan(tmp_path)["node_scripts"] == [
+        {"name": "build; unusual", "display": None},
+        {"name": "lint:fix", "display": None},
+    ]
