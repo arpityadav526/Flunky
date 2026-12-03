@@ -70,7 +70,7 @@ docs = [
     "mkdocs-material>=9,<10",
 ]
 release = [
-    "cyclonedx-bom>=7,<8",
+    "cyclonedx-bom>=7,<10",
     "pyinstaller>=6,<7",
 ]
 voice = [
