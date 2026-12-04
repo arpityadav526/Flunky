@@ -348,7 +348,7 @@ private let line = Color.white.opacity(0.12)
                     else {
                         control
                         if let scan = model.scan { setup(scan) }
-                        if model.sessionActive || !model.logs.isEmpty { logCard }
+                        if !model.presetSelected && (model.sessionActive || !model.logs.isEmpty) { logCard }
                     }
                 }
                 .padding(32)
@@ -461,21 +461,22 @@ private let line = Color.white.opacity(0.12)
 
     private var control: some View {
         card("Launch control", icon: "play.circle") {
-            if model.scan?.preset != nil || !model.choices.isEmpty {
+            let count = model.choices.count + (model.scan?.preset == nil ? 0 : 1)
+            if count > 1 && !model.sessionActive {
                 Picker("Launcher", selection: $model.launcher) {
                     if let preset = model.scan?.preset { Text(preset.name).tag("preset") }
                     ForEach(model.choices) { command in Text(command.stack.capitalized).tag(command.stack) }
                 }
-                .disabled(model.sessionActive)
-                if let command = model.command {
-                    Text(command.display).font(.system(.callout, design: .monospaced))
-                        .foregroundStyle(violet).textSelection(.enabled)
-                } else if model.presetSelected {
-                    Label("API + Streamlit dashboard", systemImage: "point.3.connected.trianglepath.dotted")
-                        .font(.callout).foregroundStyle(violet)
-                }
+            }
+            if let command = model.command {
+                Text(command.display).font(.system(.callout, design: .monospaced))
+                    .foregroundStyle(violet).textSelection(.enabled)
+            } else if model.presetSelected {
+                Label("ChurnGuard API + Streamlit dashboard", systemImage: "point.3.connected.trianglepath.dotted")
+                    .font(.callout).foregroundStyle(violet)
             }
             Text(model.message).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 if model.sessionActive {
                     Button { model.stop() } label: { Label("Stop", systemImage: "stop.fill") }
