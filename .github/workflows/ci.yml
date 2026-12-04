@@ -57,6 +57,12 @@ jobs:
       - run: uv run python -m pytest tests/test_voice.py tests/test_ai_assistant.py tests/test_desktop_voice.py -q
       - if: runner.os == 'macOS'
         run: swiftc -typecheck desktop/macos/FlunkyVoice.swift
+      - if: runner.os == 'macOS'
+        name: Build and verify the native Cockpit bundle
+        run: |
+          uv run --locked python scripts/build_cockpit.py --output "$RUNNER_TEMP/Flunky Cockpit.app"
+          codesign --verify --strict "$RUNNER_TEMP/Flunky Cockpit.app"
+          test -x "$RUNNER_TEMP/Flunky Cockpit.app/Contents/MacOS/FlunkyCockpit"
   windows-install:
     runs-on: windows-latest
     steps:

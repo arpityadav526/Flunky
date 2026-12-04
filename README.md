@@ -28,6 +28,10 @@ Use `flunky project brief .` to get a short setup brief you can paste into your
 preferred AI assistant. It includes detected commands and setup notes and leaves
 out environment variable values. These commands work without a Flunky account.
 
+## Flunky Cockpit on macOS
+
+[Cockpit](docs/COCKPIT.md) adds a native project picker, launch controls, local URL checks and logs. It runs alongside the CLI and Flunky Voice.
+
 ## Install on Windows
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) if you don't already have it:
