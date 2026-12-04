@@ -116,6 +116,11 @@ final class BridgeJob {
         panel.canCreateDirectories = false
         panel.prompt = "Add Project"
         guard !sessionActive, panel.runModal() == .OK, let url = panel.url else { return }
+        add(url)
+    }
+
+    func add(_ url: URL) {
+        guard !sessionActive else { return }
         let path = url.resolvingSymlinksInPath().standardizedFileURL.path
         projects = ([path] + projects.filter { $0 != path }).prefix(20).map { $0 }
         UserDefaults.standard.set(projects, forKey: "cockpit.projects")
@@ -320,238 +325,505 @@ final class BridgeJob {
     private func fail(_ text: String) { phase = .failed; message = text }
 }
 
-private let ink = Color(red: 0.055, green: 0.065, blue: 0.11)
-private let panel = Color(red: 0.092, green: 0.106, blue: 0.168)
-private let violet = Color(red: 0.63, green: 0.57, blue: 1)
-private let line = Color.white.opacity(0.12)
+private let canvas = Color(red: 0.043, green: 0.052, blue: 0.068)
+private let deck = Color(red: 0.074, green: 0.086, blue: 0.114)
+private let edge = Color(red: 0.16, green: 0.18, blue: 0.22)
+private let accent = Color(red: 0.83, green: 0.98, blue: 0.43)
+private let muted = Color(red: 0.62, green: 0.66, blue: 0.72)
 
 @main @MainActor struct FlunkyCockpit: App {
     @StateObject private var model = CockpitModel()
     var body: some Scene {
-        WindowGroup("Flunky Cockpit") { CockpitView(model: model) }
-            .defaultSize(width: 1040, height: 700)
+        WindowGroup("Flunky Cockpit") {
+            CockpitView(model: model)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1130, height: 740)
+    }
+}
+
+struct SignalArt: View {
+    var live: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !live || reduceMotion)) { time in
+            Canvas { g, size in
+                let seconds = live && !reduceMotion ? time.date.timeIntervalSinceReferenceDate : 0
+                render(g, size, seconds)
+            }
+        }
+        .mask { LinearGradient(colors: [.clear, .black, .black, .clear], startPoint: .leading, endPoint: .trailing) }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
+    private func render(_ g: GraphicsContext, _ size: CGSize, _ t: Double) {
+        let c = CGPoint(x: size.width * 0.58, y: size.height * 0.5)
+        let unit = min(size.width, size.height)
+        let r = unit * 0.38
+        var grid = Path()
+        for x in stride(from: 0.0, to: size.width, by: 21) {
+            grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: size.height))
+        }
+        for y in stride(from: 0.0, to: size.height, by: 21) {
+            grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: size.width, y: y))
+        }
+        g.stroke(grid, with: .color(accent.opacity(0.08)))
+        for (i, scale) in [1.0, 0.84, 0.65, 0.42, 0.20].enumerated() {
+            let rr = r * scale
+            let circle = Path(ellipseIn: CGRect(x: c.x-rr, y: c.y-rr, width: 2*rr, height: 2*rr))
+            g.stroke(circle, with: .color(accent.opacity(i.isMultiple(of: 2) ? 0.42 : 0.23)),
+                     style: StrokeStyle(lineWidth: 1, dash: i == 0 ? [2, 6] : []))
+        }
+        let spin = t.truncatingRemainder(dividingBy: 9) / 9 * 360
+        for ring in 0..<3 {
+            let rr = r * (0.85 - Double(ring) * 0.21)
+            let angle = spin * (ring == 1 ? -1 : 1) + (Double(ring) * 135) - 65
+            var sweep = Path()
+            sweep.addArc(center: c, radius: rr, startAngle: .degrees(angle),
+                         endAngle: .degrees(angle + 78), clockwise: false)
+            g.stroke(sweep, with: .color(accent.opacity(ring == 0 ? 0.85 : 0.55)),
+                     style: StrokeStyle(lineWidth: ring == 0 ? 1.8 : 1.3, lineCap: .round))
+            let a = angle * .pi / 180
+            let p = CGPoint(x: c.x + cos(a)*rr, y: c.y + sin(a)*rr)
+            g.fill(Path(ellipseIn: CGRect(x: p.x-3, y: p.y-3, width: 6, height: 6)), with: .color(accent))
+        }
+        var axis = Path()
+        axis.move(to: CGPoint(x: c.x-r*1.16, y: c.y)); axis.addLine(to: CGPoint(x: c.x+r*1.16, y: c.y))
+        axis.move(to: CGPoint(x: c.x, y: c.y-r*1.16)); axis.addLine(to: CGPoint(x: c.x, y: c.y+r*1.16))
+        g.stroke(axis, with: .color(accent.opacity(0.27)), style: StrokeStyle(dash: [3, 6]))
+        g.fill(Path(ellipseIn: CGRect(x: c.x-4, y: c.y-4, width: 8, height: 8)), with: .color(accent))
     }
 }
 
 @MainActor struct CockpitView: View {
     @ObservedObject var model: CockpitModel
+    @FocusState private var searchFocused: Bool
+    @State private var filter = ""
     @State private var confirmLaunch = false
-    @State private var showLogs = false
+    @State private var tab: Page = .mission
+    enum Page: String, CaseIterable { case mission = "Overview", setup = "Setup", console = "Console" }
+
+    private var filteredProjects: [String] {
+        model.projects.filter { filter.isEmpty || URL(fileURLWithPath: $0).lastPathComponent.localizedCaseInsensitiveContains(filter) }
+    }
+    private var starter: URL? {
+        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop/Flunky")
+        return FileManager.default.fileExists(atPath: url.appendingPathComponent("pyproject.toml").path) ? url : nil
+    }
+    private var statusColor: Color {
+        switch model.phase {
+        case .responding: return accent
+        case .failed: return Color(red: 1, green: 0.52, blue: 0.4)
+        case .starting, .active, .inspecting, .stopping: return Color(red: 1, green: 0.76, blue: 0.38)
+        case .idle: return model.canLaunch ? accent : muted
+        }
+    }
 
     var body: some View {
         HStack(spacing: 0) {
             sidebar
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    hero
-                    if model.selected == nil { empty }
-                    else {
-                        control
-                        if let scan = model.scan { setup(scan) }
-                        if !model.presetSelected && (model.sessionActive || !model.logs.isEmpty) { logCard }
+            VStack(spacing: 0) {
+                toolbar
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if model.selected == nil { welcome }
+                        else { workspace }
                     }
+                    .padding(.horizontal, 30).padding(.top, 24).padding(.bottom, 26)
+                    .frame(maxWidth: 1160)
+                    .frame(maxWidth: .infinity, alignment: .top)
                 }
-                .padding(32)
-                .frame(maxWidth: 900)
-                .frame(maxWidth: .infinity)
+                footer
             }
         }
-        .background(ink)
+        .background(canvas)
+        .foregroundStyle(Color.white)
         .preferredColorScheme(.dark)
-        .frame(minWidth: 810, minHeight: 570)
-        .tint(violet)
+        .tint(accent)
+        .frame(minWidth: 860, minHeight: 610)
         .onAppear {
-            if model.selected == nil, let first = model.projects.first { model.select(first) }
+            if model.selected == nil, let recent = model.projects.first { model.select(recent) }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-            model.quit()
-        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.quit() }
         .confirmationDialog("Run code from this project?", isPresented: $confirmLaunch, titleVisibility: .visible) {
             Button("Launch Project") { model.launch() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Only launch folders you trust. Flunky will run the selected local command in \(model.projectName).")
+            Text("Only launch folders you trust. Flunky will run the selected command in \(model.projectName).")
         }
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack(spacing: 11) {
-                Image(systemName: "command.circle.fill").font(.system(size: 30)).foregroundStyle(violet)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Flunky").font(.title3.bold())
-                    Text("COCKPIT").font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .tracking(3).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 17) {
+            HStack(spacing: 9) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9).fill(accent).frame(width: 33, height: 33)
+                    Image(systemName: "bolt.fill").font(.system(size: 15, weight: .black)).foregroundStyle(canvas)
+                }.accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("flunky").font(.system(size: 20, weight: .heavy, design: .monospaced))
+                    meta("COCKPIT", color: muted)
                 }
             }
-            Button { model.pickFolder() } label: { Label("Add Project", systemImage: "plus") }
-                .buttonStyle(.borderedProminent).keyboardShortcut("o", modifiers: .command)
-                .disabled(model.sessionActive)
-            Text("LOCAL PROJECTS").font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .tracking(2).foregroundStyle(.secondary)
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").font(.caption)
+                TextField("Find a project", text: $filter).textFieldStyle(.plain)
+                    .font(.system(size: 12)).focused($searchFocused)
+                    .accessibilityLabel("Filter projects")
+            }
+            .foregroundStyle(muted).padding(9)
+            .background(canvas, in: RoundedRectangle(cornerRadius: 7))
+            .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(edge) }
+            HStack {
+                meta("PROJECTS", color: muted)
+                Spacer()
+                Button { model.pickFolder(); tab = .mission } label: { Image(systemName: "plus") }
+                    .buttonStyle(.plain).keyboardShortcut("o", modifiers: .command)
+                    .disabled(model.sessionActive)
+                    .help("Add project (⌘O)").accessibilityLabel("Add project")
+            }
+            if model.projects.isEmpty {
+                Text("Your folders will appear here.").font(.caption).foregroundStyle(muted)
+            } else if filteredProjects.isEmpty {
+                Text("No matching projects.").font(.caption).foregroundStyle(muted)
+            }
             ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(model.projects, id: \.self) { entry in
-                        let name = URL(fileURLWithPath: entry).lastPathComponent
-                        Button { model.select(entry) } label: {
-                            HStack(spacing: 9) {
-                                Image(systemName: "folder.fill").foregroundStyle(violet)
-                                Text(name).font(.callout.weight(.semibold)).lineLimit(1)
-                                Spacer(minLength: 0)
-                                if model.selected == entry { Image(systemName: "chevron.right").font(.caption2) }
-                            }
-                            .padding(10)
-                            .background(model.selected == entry ? violet.opacity(0.17) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 9))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(model.sessionActive)
-                        .help(entry)
-                        .contextMenu { Button("Remove from Cockpit") { model.remove(entry) }.disabled(model.sessionActive) }
-                    }
+                VStack(spacing: 6) {
+                    ForEach(filteredProjects, id: \.self) { entry in projectRow(entry) }
                 }
             }
             Spacer(minLength: 0)
-            Label("ON THIS MAC", systemImage: "laptopcomputer")
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .tracking(2).foregroundStyle(.secondary).accessibilityLabel("Projects on this Mac")
-        }
-        .padding(22)
-        .frame(width: 226)
-        .background(panel)
-        .overlay(alignment: .trailing) { Rectangle().fill(line).frame(width: 1) }
-    }
-
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            HStack {
-                Text("PROJECT CONTROL").font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .tracking(3).foregroundStyle(violet)
-                Spacer()
-                HStack(spacing: 7) {
-                    Circle().fill(model.phase.color).frame(width: 7, height: 7).accessibilityHidden(true)
-                    Text(model.phase.rawValue).font(.caption.weight(.semibold))
-                }
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(.white.opacity(0.08), in: Capsule())
+            if model.sessionActive {
+                Label("One project running", systemImage: "waveform.path").font(.caption).foregroundStyle(accent)
             }
-            Text(model.projectName).font(.system(size: 40, weight: .bold, design: .rounded))
-                .lineLimit(1).minimumScaleFactor(0.6)
-            Text(model.selected ?? "One home for the things you build.")
-                .font(.system(.callout, design: .monospaced)).foregroundStyle(.secondary)
-                .lineLimit(2).textSelection(.enabled)
+            Button { searchFocused = true } label: {
+                HStack { meta("FIND PROJECT", color: muted); Spacer(); keycap("⌘K") }
+            }
+            .buttonStyle(.plain).keyboardShortcut("k", modifiers: .command)
         }
-        .padding(25)
-        .background(
-            LinearGradient(colors: [Color(red: 0.18, green: 0.14, blue: 0.31), panel],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 18)
-        )
-        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(line) }
+        .padding(.horizontal, 16).padding(.top, 50).padding(.bottom, 17)
+        .frame(width: 216)
+        .background(deck)
+        .overlay(alignment: .trailing) { Rectangle().fill(edge).frame(width: 1) }
     }
 
-    private var empty: some View {
-        card("Ready for your first project", icon: "folder.badge.plus") {
-            Text("Add an existing Node or Python project. Cockpit will show its local launch options.")
-                .foregroundStyle(.secondary)
-            Button("Choose Folder…") { model.pickFolder() }.buttonStyle(.bordered)
+    private func projectRow(_ entry: String) -> some View {
+        let url = URL(fileURLWithPath: entry)
+        let selected = model.selected == entry
+        return Button { model.select(entry); tab = .mission } label: {
+            HStack(spacing: 9) {
+                Image(systemName: selected ? "folder.fill" : "folder").font(.system(size: 12))
+                    .foregroundStyle(selected ? accent : muted)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(url.lastPathComponent).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    Text(url.deletingLastPathComponent().lastPathComponent).font(.caption2)
+                        .foregroundStyle(muted).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if selected { Circle().fill(accent).frame(width: 5, height: 5).accessibilityHidden(true) }
+            }
+            .padding(9)
+            .background(selected ? accent.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? accent.opacity(0.28) : .clear) }
+        }
+        .buttonStyle(.plain)
+        .disabled(model.sessionActive)
+        .help(entry)
+        .contextMenu {
+            Button("Reveal in Finder") { NSWorkspace.shared.selectFile(entry, inFileViewerRootedAtPath: "") }
+            Button("Remove from Cockpit", role: .destructive) { model.remove(entry) }.disabled(model.sessionActive)
         }
     }
 
-    private var control: some View {
-        card("Launch control", icon: "play.circle") {
-            let count = model.choices.count + (model.scan?.preset == nil ? 0 : 1)
-            if count > 1 && !model.sessionActive {
-                Picker("Launcher", selection: $model.launcher) {
-                    if let preset = model.scan?.preset { Text(preset.name).tag("preset") }
-                    ForEach(model.choices) { command in Text(command.stack.capitalized).tag(command.stack) }
-                }
+    private var toolbar: some View {
+        HStack(spacing: 15) {
+            Image(systemName: "square.grid.2x2").foregroundStyle(accent)
+            Text("Workspace").font(.system(size: 13, weight: .semibold))
+            if model.selected != nil {
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(muted)
+                Text(model.projectName).font(.system(size: 13)).lineLimit(1).foregroundStyle(muted)
             }
-            if let command = model.command {
-                Text(command.display).font(.system(.callout, design: .monospaced))
-                    .foregroundStyle(violet).textSelection(.enabled)
-            } else if model.presetSelected {
-                Label("ChurnGuard API + Streamlit dashboard", systemImage: "point.3.connected.trianglepath.dotted")
-                    .font(.callout).foregroundStyle(violet)
-            }
-            Text(model.message).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                if model.sessionActive {
-                    Button { model.stop() } label: { Label("Stop", systemImage: "stop.fill") }
-                        .disabled(model.phase == .starting || model.phase == .stopping)
-                } else {
-                    Button { confirmLaunch = true } label: { Label("Launch", systemImage: "play.fill") }
-                        .buttonStyle(.borderedProminent).disabled(!model.canLaunch)
-                    if model.presetSelected {
-                        Button("Stop Existing") { model.stopPreset() }.help("Stop an existing ChurnGuard preset session")
-                    }
-                    if let path = model.selected {
-                        Button { model.select(path) } label: { Label("Rescan", systemImage: "arrow.clockwise") }
-                            .disabled(model.phase == .inspecting)
-                    }
-                }
-                if let url = model.dashboard {
-                    Button { NSWorkspace.shared.open(url) } label: { Label("Open App", systemImage: "arrow.up.right") }
-                        .buttonStyle(.borderedProminent)
-                }
-            }
-            if model.sessionActive && !model.presetSelected && model.phase != .stopping {
-                HStack {
-                    TextField("http://127.0.0.1:3000", text: $model.localAddress)
-                        .accessibilityLabel("Local app URL")
-                        .onChange(of: model.localAddress) { _ in model.addressChanged() }
-                    Button(model.probing ? "Checking…" : "Check URL") { model.checkAddress() }.disabled(model.probing)
-                }
-            }
-        }
-    }
-
-    private func setup(_ scan: ProjectScan) -> some View {
-        card("Project checks", icon: "checklist") {
-            Label(scan.stacks.isEmpty ? "No supported project manifest found" : scan.stacks.joined(separator: " • "),
-                  systemImage: scan.stacks.isEmpty ? "questionmark.circle" : "shippingbox")
-                .foregroundStyle(.secondary)
-            if scan.preset?.ready == false {
-                Label("ChurnGuard needs its existing venv or .venv.", systemImage: "exclamationmark.circle")
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(Array(scan.notes.enumerated()), id: \.offset) { _, note in
-                Label(note, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
-            }
+            Spacer()
             if let path = model.selected {
-                Button { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path) } label: {
-                    Label("Show in Finder", systemImage: "folder")
+                Button { model.select(path); tab = .mission } label: {
+                    Image(systemName: "arrow.clockwise").padding(6)
+                }
+                .buttonStyle(.plain).disabled(model.sessionActive || model.phase == .inspecting)
+                .accessibilityLabel("Rescan project").help("Rescan project")
+            }
+            Label("On this Mac", systemImage: "laptopcomputer").font(.caption).foregroundStyle(muted)
+        }
+        .padding(.horizontal, 28).frame(height: 52)
+        .overlay(alignment: .bottom) { Rectangle().fill(edge).frame(height: 1) }
+    }
+
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            hero(kicker: "LOCAL DEVELOPER WORKSPACE", title: "From folder\nto running.",
+                 subtitle: "Pick a project. See how it starts. Open it when it’s ready.")
+            HStack(spacing: 10) {
+                action("Add a project", icon: "folder.badge.plus", bright: true) { model.pickFolder(); tab = .mission }
+                    .keyboardShortcut(.return, modifiers: .command)
+                if let starter {
+                    action("Add Flunky", icon: "shippingbox") { model.add(starter); tab = .mission }
+                }
+                Spacer()
+            }
+            HStack(spacing: 10) {
+                milestone("01", "Pick a folder", "Start with an existing repo.", icon: "folder")
+                milestone("02", "See what runs", "Inspect first. Nothing runs yet.", icon: "checklist")
+                milestone("03", "Open your app", "Check the local URL after launch.", icon: "arrow.up.right")
+            }
+        }
+    }
+
+    private var workspace: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            hero(kicker: "PROJECT / " + (model.scan?.stacks.joined(separator: " · ").uppercased() ?? "LOCAL"),
+                 title: model.projectName,
+                 subtitle: model.selected.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "")
+            HStack(spacing: 10) {
+                if let url = model.dashboard {
+                    action("Open app", icon: "arrow.up.right", bright: true) { NSWorkspace.shared.open(url) }
+                        .keyboardShortcut(.return, modifiers: .command)
+                } else if !model.sessionActive {
+                    action("Launch project", icon: "play.fill", bright: true) { confirmLaunch = true }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .disabled(!model.canLaunch)
+                }
+                if model.sessionActive {
+                    action("Stop", icon: "stop.fill") { model.stop() }
+                        .disabled(model.phase == .starting || model.phase == .stopping)
+                } else if model.presetSelected {
+                    action("Stop existing", icon: "stop.circle") { model.stopPreset() }
+                }
+                if let path = model.selected {
+                    action("Show folder", icon: "folder") { NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: "") }
+                }
+                Spacer(minLength: 0)
+                keycap("⌘↵")
+            }
+            if model.sessionActive && !model.presetSelected && model.phase != .stopping { addressBar }
+            HStack(spacing: 18) {
+                ForEach(Page.allCases, id: \.self) { page in
+                    if page != .console || !model.presetSelected {
+                        Button { tab = page } label: {
+                            VStack(spacing: 8) {
+                                Text(page.rawValue).font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(tab == page ? accent : muted)
+                                Rectangle().fill(tab == page ? accent : .clear).frame(height: 2)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(tab == page ? .isSelected : [])
+                    }
+                }
+                Spacer()
+            }
+            .overlay(alignment: .bottom) { Rectangle().fill(edge.opacity(0.5)).frame(height: 1) }
+            switch tab {
+            case .mission: overview
+            case .setup: setup
+            case .console: console
+            }
+        }
+    }
+
+    private func hero(kicker: String, title: String, subtitle: String) -> some View {
+        ZStack(alignment: .trailing) {
+            LinearGradient(colors: [deck, Color(red: 0.10, green: 0.15, blue: 0.105), canvas],
+                           startPoint: .leading, endPoint: .trailing)
+            SignalArt(live: model.sessionActive).frame(width: 310)
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 10) {
+                    meta(kicker, color: accent).lineLimit(1)
+                    Spacer()
+                    statusBadge
+                }
+                Text(title).font(.system(size: title.contains("\n") ? 49 : 54, weight: .black, design: .default))
+                    .tracking(-2.3).lineLimit(2).minimumScaleFactor(0.60)
+                    .accessibilityAddTraits(.isHeader)
+                Text(subtitle).lineLimit(2).font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(muted).textSelection(.enabled)
+            }
+            .padding(22).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(minHeight: 175)
+        .clipShape(RoundedRectangle(cornerRadius: 13))
+        .overlay { RoundedRectangle(cornerRadius: 13).strokeBorder(edge) }
+    }
+
+    private var statusBadge: some View {
+        HStack(spacing: 6) {
+            Circle().fill(statusColor).frame(width: 6, height: 6).accessibilityHidden(true)
+            Text(model.canLaunch ? "Ready to launch" : model.phase.rawValue)
+                .font(.system(size: 11, weight: .semibold)).lineLimit(1)
+        }
+        .foregroundStyle(statusColor).padding(.vertical, 6).padding(.horizontal, 8)
+        .background(canvas.opacity(0.88), in: Capsule())
+        .overlay { Capsule().strokeBorder(statusColor.opacity(0.38)) }
+    }
+
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 10) {
+                milestone("01", "Inspected", model.scan == nil ? "Waiting for project details" : "Manifest read",
+                          icon: "checkmark.seal", active: model.scan != nil)
+                milestone("02", "Launch", model.sessionActive ? model.phase.rawValue : "Waiting for your go-ahead",
+                          icon: "bolt", active: model.sessionActive)
+                milestone("03", "Local URL", model.dashboard == nil ? "Not verified yet" : "Responding",
+                          icon: "point.3.connected.trianglepath.dotted", active: model.dashboard != nil)
+            }
+            tile {
+                VStack(alignment: .leading, spacing: 8) {
+                    meta("LAUNCHER")
+                    let options = model.choices.count + (model.scan?.preset == nil ? 0 : 1)
+                    if options > 1 && !model.sessionActive {
+                        Picker("Launcher", selection: $model.launcher) {
+                            if let preset = model.scan?.preset { Text(preset.name).tag("preset") }
+                            ForEach(model.choices) { Text($0.stack.capitalized).tag($0.stack) }
+                        }
+                        .labelsHidden().accessibilityLabel("Launcher")
+                    }
+                    if let command = model.command {
+                        Text(command.display).font(.system(.callout, design: .monospaced))
+                            .foregroundStyle(accent).textSelection(.enabled)
+                    } else if model.presetSelected {
+                        Label(model.scan?.preset?.name ?? "ChurnGuard", systemImage: "point.3.connected.trianglepath.dotted")
+                            .font(.callout).foregroundStyle(accent)
+                    }
+                    Text(model.message).font(.callout).foregroundStyle(muted)
+                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
             }
         }
     }
 
-    private var logCard: some View {
-        card("Logs", icon: "terminal") {
-            DisclosureGroup("Show recent terminal output", isExpanded: $showLogs) {
+    private var setup: some View {
+        tile {
+            VStack(alignment: .leading, spacing: 12) {
+                meta("PROJECT SETUP")
+                if model.scan?.preset?.ready == false {
+                    Label("ChurnGuard needs its existing venv or .venv.", systemImage: "exclamationmark.circle").foregroundStyle(muted)
+                }
+                if let notes = model.scan?.notes, !notes.isEmpty {
+                    ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
+                        Label(note, systemImage: "info.circle").font(.callout).foregroundStyle(muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    Text(model.scan == nil ? "No inspection results yet." : "Flunky didn’t detect any setup gaps.")
+                        .font(.callout).foregroundStyle(muted)
+                }
+                Text("Inspection only reads project manifests. It never installs dependencies or runs a script.")
+                    .font(.caption).foregroundStyle(muted)
+            }
+        }
+    }
+
+    private var console: some View {
+        tile {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    meta("LOCAL OUTPUT")
+                    Spacer()
+                    action("Copy", icon: "document.on.document") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(model.logs, forType: .string)
+                    }.disabled(model.logs.isEmpty)
+                }
                 ScrollView {
-                    Text(model.logs.isEmpty ? "No output yet." : model.logs)
-                        .font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    Text(model.logs.isEmpty ? "Output appears here after a launch." : model.logs)
+                        .font(.system(size: 12, design: .monospaced)).foregroundStyle(muted)
+                        .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 200)
-                .padding(.top, 8)
+                .frame(minHeight: 90, maxHeight: 240)
             }
         }
     }
 
-    private func card<Content: View>(_ title: String, icon: String,
-                                     @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Label(title, systemImage: icon).font(.headline).foregroundStyle(violet)
-                .accessibilityAddTraits(.isHeader)
-            content()
+    private var addressBar: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "link").foregroundStyle(accent).accessibilityHidden(true)
+            TextField("http://127.0.0.1:3000", text: $model.localAddress)
+                .textFieldStyle(.plain).font(.system(.callout, design: .monospaced))
+                .accessibilityLabel("Local app URL")
+                .onChange(of: model.localAddress) { _ in model.addressChanged() }
+                .onSubmit { if !model.probing { model.checkAddress() } }
+            action(model.probing ? "Checking…" : "Check URL", icon: "waveform.path") { model.checkAddress() }
+                .disabled(model.probing)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(panel, in: RoundedRectangle(cornerRadius: 15))
-        .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(line) }
+        .padding(9).background(deck, in: RoundedRectangle(cornerRadius: 9))
+        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(edge) }
+    }
+
+    private var footer: some View {
+        HStack {
+            Circle().fill(accent.opacity(0.85)).frame(width: 5, height: 5).accessibilityHidden(true)
+            meta("LOCAL MODE", color: muted)
+            Spacer()
+            if model.selected != nil && !model.presetSelected {
+                Button { tab = tab == .console ? .mission : .console } label: {
+                    HStack(spacing: 7) { meta("CONSOLE", color: muted); keycap("⌘L") }
+                }.buttonStyle(.plain).keyboardShortcut("l", modifiers: .command)
+            }
+            keycap("⌘O").help("Add project")
+        }
+        .padding(.horizontal, 24).frame(height: 33)
+        .overlay(alignment: .top) { Rectangle().fill(edge).frame(height: 1) }
+    }
+
+    private func milestone(_ number: String, _ title: String, _ detail: String, icon: String, active: Bool = false) -> some View {
+        tile {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Image(systemName: icon).foregroundStyle(active ? accent : muted).accessibilityHidden(true)
+                    Spacer()
+                    meta(number, color: muted)
+                }
+                Text(title).font(.system(size: 13, weight: .semibold))
+                Text(detail).font(.caption).foregroundStyle(muted).lineLimit(2)
+            }
+        }
+    }
+
+    private func meta(_ text: String, color: Color = accent) -> some View {
+        Text(text).font(.system(size: 10, weight: .semibold, design: .monospaced))
+            .tracking(1.3).foregroundStyle(color)
+    }
+    private func keycap(_ text: String) -> some View {
+        Text(text).font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(muted)
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(edge) }
+    }
+    private func tile<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content().frame(maxWidth: .infinity, alignment: .leading)
+            .padding(13).background(deck, in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(edge) }
+    }
+    private func action(_ title: String, icon: String, bright: Bool = false,
+                        perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Label(title, systemImage: icon).font(.system(size: 12, weight: .bold))
+                .lineLimit(1).padding(.vertical, 8).padding(.horizontal, 11)
+                .foregroundStyle(bright ? canvas : Color.white)
+                .background(bright ? accent : deck, in: RoundedRectangle(cornerRadius: 7))
+                .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(bright ? .clear : edge) }
+                .contentShape(RoundedRectangle(cornerRadius: 7))
+        }.buttonStyle(DeckButtonStyle())
+    }
+}
+
+struct DeckButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(isEnabled ? (configuration.isPressed ? 0.76 : 1) : 0.43)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
