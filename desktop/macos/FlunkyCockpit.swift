@@ -650,7 +650,7 @@ struct SignalArt: View {
             }
             .padding(22).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(minHeight: 175)
+        .frame(height: title.contains("\n") ? 250 : 188)
         .clipShape(RoundedRectangle(cornerRadius: 13))
         .overlay { RoundedRectangle(cornerRadius: 13).strokeBorder(edge) }
     }
@@ -671,7 +671,7 @@ struct SignalArt: View {
             HStack(spacing: 10) {
                 milestone("01", "Inspected", model.scan == nil ? "Waiting for project details" : "Manifest read",
                           icon: "checkmark.seal", active: model.scan != nil)
-                milestone("02", "Launch", model.sessionActive ? model.phase.rawValue : "Waiting for your go-ahead",
+                milestone("02", "Launch", model.phase == .responding ? "Running" : model.sessionActive ? model.phase.rawValue : "Waiting for your go-ahead",
                           icon: "bolt", active: model.sessionActive)
                 milestone("03", "Local URL", model.dashboard == nil ? "Not verified yet" : "Responding",
                           icon: "point.3.connected.trianglepath.dotted", active: model.dashboard != nil)
