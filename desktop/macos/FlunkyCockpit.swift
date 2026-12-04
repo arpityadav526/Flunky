@@ -19,7 +19,7 @@ struct ProjectScan: Decodable {
 
 struct Probe: Decodable { let responding: Bool }
 struct PresetResponse: Decodable { let ok: Bool; let text: String; let url: URL? }
-struct Runtime: Decodable { let python: String; let path: String }
+struct Runtime: Decodable { let python: String; let path: String; let folder: String }
 
 /// Foundation launches the installed Flunky code directly; no shell is involved.
 final class BridgeJob {
@@ -28,10 +28,13 @@ final class BridgeJob {
     init(runtime: Runtime, arguments: [String]) {
         process.executableURL = URL(fileURLWithPath: runtime.python)
         process.arguments = ["-u", "-m", "cli.cockpit"] + arguments
+        process.currentDirectoryURL = URL(fileURLWithPath: runtime.folder, isDirectory: true)
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = runtime.path
         environment["PYTHONIOENCODING"] = "utf-8"
         environment.removeValue(forKey: "PYTHONPATH")
+        environment.removeValue(forKey: "PYTHONHOME")
+        environment["PYTHONNOUSERSITE"] = "1"
         process.environment = environment
     }
 

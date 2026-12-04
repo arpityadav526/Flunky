@@ -57,7 +57,13 @@ def build(output: Path) -> None:
         # Finder does not load shell startup files. Preserve the tool lookup path
         # used to build this particular app; do not run login scripts at launch.
         (resources / "runtime.json").write_text(
-            json.dumps({"python": sys.executable, "path": os.environ.get("PATH", os.defpath)}),
+            json.dumps(
+                {
+                    "python": sys.executable,
+                    "path": os.environ.get("PATH", os.defpath),
+                    "folder": str(repo),
+                }
+            ),
             encoding="utf-8",
         )
         subprocess.run(["/usr/bin/codesign", "--sign", "-", str(app)], check=True)
